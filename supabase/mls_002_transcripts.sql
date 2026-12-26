@@ -6,6 +6,9 @@ create table public.mls_transcripts (
   user_id uuid not null references auth.users (id) on delete cascade,
   status text not null check (status in ('working', 'done', 'failed')),
   body text not null default '',
+  -- When each word was said, as [start, end, word] in milliseconds, so that parts of a recording can be
+  -- found and played later. The service only tells us once, before its copy is deleted.
+  timings jsonb not null default '[]',
   seconds double precision not null default 0,  -- how long the recording is, for the limits on use
   tries integer not null default 1,
   job text,                                     -- the service's own id, kept until its copy is deleted
@@ -28,7 +31,7 @@ create function public.mls_forget_words() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   delete from public.mls_transcripts where media_id = new.id and job is null;
-  update public.mls_transcripts set body = '' where media_id = new.id;
+  update public.mls_transcripts set body = '', timings = '[]' where media_id = new.id;
   return null;
 end $$;
 revoke execute on function public.mls_forget_words() from public, anon, authenticated;

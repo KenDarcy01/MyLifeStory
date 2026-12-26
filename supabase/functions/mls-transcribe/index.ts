@@ -59,6 +59,7 @@ Deno.serve(async (req) => {
       const done = result.status === "completed";
       await check(table().update({
         status: done ? "done" : "failed", body: done ? result.text ?? "" : "", updated_at: now(),
+        timings: done ? (result.words ?? []).map((word: { start: number; end: number; text: string }) => [word.start, word.end, word.text]) : [],
         ...(result.audio_duration && { seconds: result.audio_duration }),
       }).eq("media_id", row.media_id));
     }
