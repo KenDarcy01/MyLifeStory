@@ -13,6 +13,7 @@ const FILES = [
   '/app/js/install.js',
   '/app/js/questions.js',
   '/app/js/recorder.js',
+  '/app/js/setup.js',
   '/app/js/store.js',
   '/app/icons/icon-192.png',
   '/app/vendor/supabase-2.121.0.js',

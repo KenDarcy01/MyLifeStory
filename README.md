@@ -45,12 +45,17 @@ Each pull request also gets its own temporary preview address, posted as a comme
 
 The app is in `site/app/` and is published with the website, at `/app`. It is a web app that people install from their browser. It has no build step.
 
-- `js/app.js` has the screens: the three ways to begin (plan chapters, answer questions, just talk), the book, and each story.
+The app has two levels: the book, which is a list of chapters, and a chapter. Everything said, written or added to a chapter is on the chapter's own page, grouped by day. One thing in a chapter is called a memory on screen, and a story in the code and the database. Four tabs stay at the bottom: My book, Questions, Just talk and Me.
+
+- `js/app.js` has the everyday screens: the book, a chapter, a memory, Questions, Just talk, and changing the chapters.
+- `js/setup.js` has the screens someone sees once: the welcome, the install step, how to begin, and choosing chapters.
+- `js/account.js` has the screens for making an account and signing in, and the Me tab.
 - `js/install.js` works out whether the app is installed and shows how to install it.
+- `js/dom.js` builds what is on the screen, including the tabs and the messages that open over it.
 - `js/recorder.js` records from the microphone.
 - `js/questions.js` holds the questions and the suggested chapters.
 - `js/store.js` saves everything on the person's device first, so the app works without a connection.
-- `js/cloud.js` handles sign-in, and copies everything to and from Supabase once the person has signed in. `js/account.js` has the sign-in screens.
+- `js/cloud.js` handles sign-in, and copies everything to and from Supabase once the person has signed in. A person's first name is kept with their account as `mls_name`.
 - `sw.js` lets the app open without a connection. If you add a file to the app, add it to the list there too.
 
 ### Where stories are saved online

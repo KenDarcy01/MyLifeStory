@@ -7,6 +7,7 @@ const PROJECT = 'fpgrghfzlpfxoshlamjo';
 const KEY = 'sb_publishable_NPOaC0P4Yx5KfJ2f7NHKtQ_oK317wRY';
 const BUCKET = 'mls-media';
 const OWNER = 'mls-owner'; // Whose stories are on this device.
+const NAME = 'mls-name'; // Their first name, for the title of the book.
 const SIX_MB = 6 * 1024 * 1024;
 const APP_URL = `${location.origin}/app/`;
 
@@ -51,12 +52,25 @@ async function auth(request) {
 
 // True when a sign-in has run out, rather than the person signing out.
 export const wasSignedIn = () => !cloud.user && Boolean(localStorage.getItem(OWNER));
+// True when someone has signed in on this device before. Known straight away, before Supabase answers.
+export const knownAccount = () => Boolean(localStorage.getItem(OWNER));
+
+// The first name is kept with the account as "mls_name". Other apps that share these accounts use "name".
+export const firstName = () => localStorage.getItem(NAME) || '';
+export async function setName(name) {
+  localStorage.setItem(NAME, name);
+  dispatchEvent(new Event('cloudchange'));
+  if (cloud.user) await auth(client.auth.updateUser({ data: { mls_name: name } }));
+}
 
 export const signIn = (email, password) => auth(client.auth.signInWithPassword({ email, password }));
 
 // Resolves to true if the person is signed in, or false if they must first tap the link in an email.
-export async function signUp(email, password) {
-  const data = await auth(client.auth.signUp({ email, password, options: { emailRedirectTo: APP_URL } }));
+export async function signUp(email, password, name) {
+  if (name) localStorage.setItem(NAME, name);
+  const data = await auth(client.auth.signUp({
+    email, password, options: { emailRedirectTo: APP_URL, data: name ? { mls_name: name } : {} },
+  }));
   // Supabase doesn't report an address that is already in use. It returns a user without identities.
   if (data.user && !data.session && !data.user.identities?.length) {
     throw Object.assign(new Error(PROBLEMS.user_already_exists), { code: 'user_already_exists' });
@@ -81,6 +95,7 @@ export async function signOut() {
   tell({ user: null, status: 'off', left: 0 });
   await store.clearAll();
   localStorage.removeItem(OWNER);
+  localStorage.removeItem(NAME);
   return true;
 }
 
@@ -98,8 +113,13 @@ async function startAccount(user) {
       'Take them off', 'Don’t sign in');
     if (!sure) { await client.auth.signOut({ scope: 'local' }); return; }
     await store.clearAll();
+    localStorage.removeItem(NAME);
   }
   localStorage.setItem(OWNER, user.id);
+  const name = user.user_metadata?.mls_name;
+  if (name) localStorage.setItem(NAME, name);
+  // A name given before the account existed is kept with it from now on.
+  else if (firstName()) client.auth.updateUser({ data: { mls_name: firstName() } }).catch(console.error);
   tell({ user, status: 'saving' });
   sync();
 }
