@@ -171,6 +171,17 @@ export async function mediaFor(storyId) {
   return items.filter((item) => !item.deleted).sort((a, b) => a.createdAt - b.createdAt);
 }
 
+// Everything in every story, as a Map from story id to its items, oldest first.
+export async function mediaByStory() {
+  const items = (await getAll('media')).sort((a, b) => a.createdAt - b.createdAt);
+  const stories = new Map();
+  for (const item of items) {
+    if (stories.has(item.storyId)) stories.get(item.storyId).push(item);
+    else stories.set(item.storyId, [item]);
+  }
+  return stories;
+}
+
 export async function addMedia(storyId, { kind, blob, name = '', seconds = null }) {
   const item = newRecord({ storyId, kind, blob, name: name.slice(0, 300), seconds });
   await change((tx) => tx.objectStore('media').put(item));

@@ -19,6 +19,25 @@ function urlFor(blob) {
   return url;
 }
 
+// "Today, 13:15", "Yesterday, 09:02" or "Monday 14 December, 16:40"
+function when(time) {
+  const date = new Date(time);
+  const now = new Date();
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  const day = date.toDateString() === now.toDateString() ? 'Today'
+    : date.toDateString() === yesterday.toDateString() ? 'Yesterday'
+      : date.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: date.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
+  return `${day}, ${date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
+}
+const dayAndMonth = () => new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
+
+function length(seconds) {
+  const minutes = Math.round(seconds / 60);
+  if (seconds < 60) return 'less than a minute';
+  if (minutes < 60) return count(minutes, 'minute', 'minutes');
+  return `${count(Math.floor(minutes / 60), 'hour', 'hours')}${minutes % 60 ? ` ${count(minutes % 60, 'minute', 'minutes')}` : ''}`;
+}
+
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 // Does something that saves, and says so if it doesn't work.
@@ -95,9 +114,23 @@ function answerWith(title, getStory, hint) {
 const way = (href, name, colour, title, detail) => h('li', {}, h('a', { class: `way ${colour}`, href },
   icon(name, 40), h('span', {}, h('strong', {}, title), h('span', {}, detail))));
 
+// The chapter, or loose story, that the person last added something to.
+async function latestPlace() {
+  const media = await store.mediaByStory();
+  let latest;
+  for (const story of await store.allStories()) {
+    const time = Math.max(story.updatedAt, media.get(story.id)?.at(-1).createdAt ?? 0);
+    if (!latest || time > latest.time) latest = { story, time };
+  }
+  if (!latest) return null;
+  const chapter = (await store.allChapters()).find((item) => item.id === latest.story.chapterId);
+  return { time: latest.time, ...(chapter
+    ? { title: chapter.title, href: `#/chapter/${chapter.id}` }
+    : { title: latest.story.title, href: `#/story/${latest.story.id}` }) };
+}
+
 async function homeView() {
-  const stories = await store.allStories();
-  const latest = stories.reduce((a, b) => (a && a.updatedAt > b.updatedAt ? a : b), null);
+  const latest = await latestPlace();
   show('home', 'MyLifeStory',
     h('h1', {}, 'How would you like to tell your story?'),
     h('ul', { class: 'cards' },
@@ -105,41 +138,40 @@ async function homeView() {
       way('#/ask', 'question', 'peach', 'Ask me questions', 'A good way in if you’re not sure where to start.'),
       way('#/talk', 'mic', 'coral', 'Just talk', 'No questions. Say whatever comes to mind, and sort it out later.')),
     h('p', {}, 'Mix them as you like. It all goes into the same book.'),
-    latest && [h('h2', {}, 'Carry on with'), h('a', { class: 'card', href: `#/story/${latest.id}` }, h('strong', {}, latest.title))],
+    latest && [h('h2', {}, 'Carry on with'), h('a', { class: 'card', href: latest.href }, h('strong', {}, latest.title), h('span', {}, `Last added to: ${when(latest.time)}`))],
     h('a', { class: 'button outline', href: '#/account', id: 'account-link' }, accountLabel()));
 }
 
-// Shows one unanswered question. chapterFor(question) gives the chapter the answer belongs in.
-async function question(key, nav, chapter, open, chapterFor, extra = []) {
-  const skip = skips[key] ?? 0;
-  const current = open[skip % open.length];
-  const getStory = async () => {
-    const { id: chapterId } = await chapterFor(current);
-    return store.addStory({ questionId: current.id, chapterId, title: current.text });
-  };
-  show(nav, chapter ?? 'Questions',
-    h('p', { class: 'chapter' }, chapter ?? current.theme),
-    h('h1', {}, current.text),
-    answerWith(current.text, getStory, 'Tap and tell me about it'),
-    open.length > 1 && h('button', { class: 'button plain', onclick: () => { skips[key] = skip + 1; render(); } }, 'Ask me something else'),
-    extra);
-}
+// The next unanswered question. key says which set it is from, for "Ask me something else".
+const pick = (key, open) => open[(skips[key] ?? 0) % open.length];
+const somethingElse = (key, open) => open.length > 1 && h('button', {
+  class: 'button plain', onclick: () => { skips[key] = (skips[key] ?? 0) + 1; render(); },
+}, 'Ask me something else');
 
 async function askView() {
   const answered = new Set((await store.allStories()).map((story) => story.questionId));
   const open = QUESTIONS.filter((item) => !answered.has(item.id));
-  if (open.length) {
-    await question('ask', 'home', null, open, (item) => store.chapterForTheme(item.theme));
+  if (!open.length) {
+    show('home', 'Questions', h('h1', {}, 'You’ve answered every question'),
+      h('p', {}, 'You can add more to any story, or just talk.'),
+      h('a', { class: 'button', href: '#/book' }, 'See my book'),
+      h('a', { class: 'button outline', href: '#/talk' }, 'Just talk'));
     return;
   }
-  show('home', 'Questions', h('h1', {}, 'You’ve answered every question'),
-    h('p', {}, 'You can add more to any story, or just talk.'),
-    h('a', { class: 'button', href: '#/book' }, 'See my book'),
-    h('a', { class: 'button outline', href: '#/talk' }, 'Just talk'));
+  const question = pick('ask', open);
+  const getStory = async () => {
+    const { id: chapterId } = await store.chapterForTheme(question.theme);
+    return store.addStory({ questionId: question.id, chapterId, title: question.text });
+  };
+  show('home', 'Questions',
+    h('p', { class: 'chapter' }, question.theme),
+    h('h1', {}, question.text),
+    answerWith(question.text, getStory, 'Tap and tell me about it'),
+    somethingElse('ask', open));
 }
 
 function talkView() {
-  const title = `My thoughts, ${new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}`;
+  const title = `My thoughts, ${dayAndMonth()}`;
   show('home', 'Just talk', h('h1', {}, 'Just talk'),
     h('p', {}, 'Tell me anything, in any order. Afterwards you can give it a title and put it in a chapter.'),
     answerWith('Just talk', () => store.addStory({ title }), 'Tap and start talking'));
@@ -232,8 +264,7 @@ addEventListener('cloudchange', () => {
   if (link) link.textContent = accountLabel();
 });
 
-async function storyCard(story) {
-  const media = await store.mediaFor(story.id);
+function storyCard(story, media = []) {
   const total = (kind, one, many) => {
     const n = media.filter((item) => item.kind === kind).length;
     return n > 0 && count(n, one, many);
@@ -241,21 +272,31 @@ async function storyCard(story) {
   const parts = [total('audio', 'recording', 'recordings'), total('photo', 'photo', 'photos'),
     total('video', 'video', 'videos'), story.text.trim() && 'some writing'].filter(Boolean);
   return h('li', {}, h('a', { class: 'card', href: `#/story/${story.id}` },
-    h('strong', {}, story.title), h('span', {}, parts.join(', ') || 'Nothing added yet')));
+    h('strong', {}, story.title), h('span', {}, parts.join(', ') || 'Nothing added yet'),
+    h('span', {}, when(Math.max(story.createdAt, media.at(-1)?.createdAt ?? 0)))));
+}
+
+// "7 recordings on 4 days, 38 minutes in all"
+function recordingsSoFar(recordings) {
+  const days = new Set(recordings.map((item) => new Date(item.createdAt).toDateString())).size;
+  const seconds = recordings.reduce((total, item) => total + (item.seconds ?? 0), 0);
+  return `${count(recordings.length, 'recording', 'recordings')}${days > 1 ? ` on ${days} days` : ''}, ${length(seconds)} in all`;
 }
 
 async function bookView() {
   const chapters = await store.allChapters();
   const stories = await store.allStories();
+  const media = await store.mediaByStory();
   const known = new Set(chapters.map((chapter) => chapter.id));
   const loose = stories.filter((story) => !known.has(story.chapterId));
-  const sections = await Promise.all(chapters.map(async (chapter, i) => {
+  const cards = (list) => h('ul', { class: 'cards' }, list.map((story) => storyCard(story, media.get(story.id))));
+  const sections = chapters.map((chapter, i) => {
     const own = stories.filter((story) => story.chapterId === chapter.id);
     return h('section', { class: 'book-chapter' },
       h('h2', {}, `${i + 1}. ${chapter.title}`),
-      own.length > 0 && h('ul', { class: 'cards' }, ...await Promise.all(own.map(storyCard))),
-      h('a', { class: 'button outline', href: `#/chapter/${chapter.id}` }, own.length ? 'Add more to this chapter' : 'Start this chapter'));
-  }));
+      own.length > 0 && cards(own),
+      h('a', { class: 'button outline', href: `#/chapter/${chapter.id}` }, own.length ? 'Open this chapter to add more' : 'Start this chapter'));
+  });
   const empty = !chapters.length && !stories.length;
   show('book', 'My book', h('h1', {}, 'My book'),
     savedOnline(),
@@ -263,60 +304,99 @@ async function bookView() {
     sections,
     loose.length > 0 && h('section', { class: 'book-chapter' }, h('h2', {}, 'Not in a chapter yet'),
       h('p', {}, 'Open one to put it in a chapter.'),
-      h('ul', { class: 'cards' }, ...await Promise.all(loose.map(storyCard)))),
+      cards(loose)),
     !empty && h('a', { class: 'button plain', href: '#/plan' }, 'Change my chapters'));
 }
 
+// People come back to a chapter many times, so this stays open after each recording, ready for the next.
 async function chapterView(id) {
   const chapter = (await store.allChapters()).find((item) => item.id === id);
   if (!chapter) { location.replace('#/book'); return; }
   const stories = (await store.allStories()).filter((story) => story.chapterId === id);
+  const media = await store.mediaByStory();
+  const recordings = stories.flatMap((story) => media.get(story.id) ?? []).filter((item) => item.kind === 'audio');
   const answered = new Set(stories.map((story) => story.questionId));
   const open = questionsFor(chapter).filter((item) => !answered.has(item.id));
-  const soFar = stories.length > 0 && [h('h2', {}, 'In this chapter so far'), h('ul', { class: 'cards' }, ...await Promise.all(stories.map(storyCard)))];
-  const back = h('a', { class: 'button plain', href: '#/book' }, 'Back to my book');
-  if (open.length) {
-    await question(id, 'book', chapter.title, open, async () => chapter, [soFar, back].flat());
-    return;
-  }
-  show('book', chapter.title, h('h1', {}, chapter.title), h('p', {}, 'Is there anything else you’d like to say in this chapter?'),
-    answerWith(chapter.title, () => store.addStory({ chapterId: id, title: `More about ${chapter.title}`.slice(0, 300) }), 'Tap and tell me about it'), soFar, back);
+  const question = open.length > 0 && pick(id, open);
+
+  const answer = () => store.addStory({ questionId: question.id, chapterId: id, title: question.text });
+  // Recordings made without a question on the same day are kept together.
+  const title = `${chapter.title}, ${dayAndMonth()}`.slice(0, 300);
+  const today = async () => stories.find((story) => !story.questionId && story.title === title
+    && new Date(story.createdAt).toDateString() === new Date().toDateString()) || store.addStory({ chapterId: id, title });
+  const recordThen = (words, getStory) => async () => { if (await recordInto(words, getStory)) await render(); };
+
+  const all = recordings.length > 1 && player(recordings, 'Listen to the whole chapter');
+  if (all) leaveView = all.release;
+  show('book', chapter.title,
+    h('p', { class: 'chapter' }, 'Chapter'),
+    h('h1', {}, chapter.title),
+    recordings.length > 0 && h('p', {}, recordingsSoFar(recordings)),
+    question && h('section', { class: 'panel' },
+      h('p', {}, stories.length ? 'Here’s another question' : 'Here’s a question to start you off'),
+      h('h2', {}, question.text),
+      h('button', { class: 'button big tomato', onclick: recordThen(question.text, answer) }, icon('mic'), 'Record my answer'),
+      h('button', { class: 'button outline', onclick: async () => { const story = await saving(answer); if (story) openStory(story); } }, 'I’d rather type'),
+      somethingElse(id, open)),
+    h('button', { class: question ? 'button outline' : 'button big tomato', onclick: recordThen(chapter.title, today) }, icon('mic'), 'Talk about anything in this chapter'),
+    pickButton(today, () => render()),
+    stories.length > 0 && [h('h2', {}, 'In this chapter so far'), all?.button,
+      h('ul', { class: 'cards' }, stories.map((story) => storyCard(story, media.get(story.id))))],
+    h('a', { class: 'button plain', href: '#/book' }, 'Back to my book'));
 }
 
 /* One story */
 
-function recordingRow(item, number, remove) {
-  const audio = new Audio();
-  const words = `Listen${item.seconds == null ? '' : ` (${clock(item.seconds)})`}`;
-  const label = h('span', {}, words);
+// A button that plays recordings one after another.
+function player(items, name) {
+  const total = items.every((item) => item.seconds != null) ? ` (${clock(items.reduce((sum, item) => sum + item.seconds, 0))})` : '';
+  const audio = new Audio(); // One for all of them, because iPhones only let a tap start sound once.
+  const label = h('span', {}, name + total);
   const image = h('span', { class: 'row-icon' }, icon('play'));
-  const button = h('button', {
-    class: 'button outline',
-    onclick: async () => {
-      if (!audio.paused) { audio.pause(); return; }
-      // Only one recording plays at a time.
-      dispatchEvent(new Event('stopaudio'));
-      try {
-        if (!audio.src) audio.src = item.blob ? urlFor(item.blob) : await onlineUrl(item);
-        await audio.play();
-        image.replaceChildren(icon('stop'));
-        label.textContent = 'Stop';
-      } catch (error) {
-        if (error.name === 'AbortError') return; // Stopped before it began.
-        console.error(error);
-        audio.removeAttribute('src');
-        say(item.blob ? 'Sorry, this recording can’t be played on this device.' : 'This recording couldn’t be fetched. Check that you’re connected to the internet, then try again.');
-      }
-    },
-  }, image, label);
-  const stop = () => audio.pause();
-  audio.addEventListener('pause', () => { audio.currentTime = 0; image.replaceChildren(icon('play')); label.textContent = words; });
+  let playing = -1; // Which item is playing, or -1.
+  const draw = () => {
+    image.replaceChildren(icon(playing < 0 ? 'play' : 'stop'));
+    label.textContent = playing < 0 ? name + total : items.length > 1 ? `Stop (playing ${playing + 1} of ${items.length})` : 'Stop';
+  };
+  const stop = () => { playing = -1; audio.pause(); draw(); };
+  const play = async (index) => {
+    playing = index;
+    draw();
+    const item = items[index];
+    try {
+      const url = item.blob ? urlFor(item.blob) : await onlineUrl(item);
+      if (playing !== index) return; // Stopped while waiting.
+      audio.src = url;
+      await audio.play();
+    } catch (error) {
+      if (error.name === 'AbortError' || playing !== index) return; // Stopped before it began.
+      console.error(error);
+      stop();
+      say(item.blob ? 'Sorry, this recording can’t be played on this device.' : 'This recording couldn’t be fetched. Check that you’re connected to the internet, then try again.');
+    }
+  };
+  audio.addEventListener('ended', () => { if (playing + 1 < items.length) play(playing + 1); else stop(); });
   addEventListener('stopaudio', stop);
   return {
-    row: h('li', { class: 'recording' }, h('span', { class: 'name' }, `Recording ${number}`), button,
+    button: h('button', {
+      class: 'button outline',
+      onclick: () => {
+        if (playing >= 0) { stop(); return; }
+        dispatchEvent(new Event('stopaudio')); // Only one thing plays at a time.
+        play(0);
+      },
+    }, image, label),
+    release: () => { stop(); removeEventListener('stopaudio', stop); },
+  };
+}
+
+function recordingRow(item, number, remove) {
+  const { button, release } = player([item], 'Listen');
+  return {
+    row: h('li', { class: 'recording' }, h('span', { class: 'name' }, `Recording ${number}`, h('small', {}, when(item.createdAt))), button,
       item.tooBig && tooBig('recording'),
       h('button', { class: 'button plain', 'aria-label': `Delete recording ${number}`, onclick: () => remove(item, 'recording') }, 'Delete')),
-    release: () => { stop(); removeEventListener('stopaudio', stop); },
+    release,
   };
 }
 
@@ -422,13 +502,13 @@ async function storyView(id) {
 
   await drawMedia();
   show('book', story.title,
-    chapter && h('p', { class: 'chapter' }, chapter.title),
+    chapter && h('p', { class: 'chapter' }, h('a', { href: `#/chapter/${chapter.id}` }, chapter.title)),
     heading,
     recordings,
     h('button', {
       class: 'button big tomato',
       onclick: async () => { if (await recordInto(heading.textContent, async () => story)) await drawMedia(); },
-    }, icon('mic'), 'Record'),
+    }, icon('mic'), 'Record more'),
     h('label', { for: 'story-text', class: 'field' }, 'Write it here if you’d rather type'),
     text, saved,
     pictures,
@@ -437,7 +517,7 @@ async function storyView(id) {
       h('label', { for: 'story-title' }, 'Title'), title,
       h('label', { for: 'story-chapter' }, 'Chapter'), choice, titleSaved,
       !chapters.length && h('a', { href: '#/plan' }, 'Plan my chapters')),
-    h('a', { class: 'button', href: '#/book' }, 'I’m done for now'),
+    h('a', { class: 'button', href: chapter ? `#/chapter/${chapter.id}` : '#/book' }, 'I’m done for now'),
     h('button', {
       class: 'button plain',
       onclick: async () => {
@@ -468,6 +548,8 @@ function render() {
 async function renderNow() {
   leaveView();
   leaveView = () => {};
+  urls.forEach((url) => URL.revokeObjectURL(url));
+  urls = [];
   // Leaving the page while recording saves the recording.
   document.querySelector('dialog.listening')?.close();
   try {

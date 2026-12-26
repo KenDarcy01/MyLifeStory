@@ -96,6 +96,8 @@ textarea { resize: vertical; line-height: 1.5; }
 .recordings { display: flex; flex-direction: column; gap: 14px; }
 .recording { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px; padding: 14px 18px 18px; border-radius: 22px; background: var(--sun-pale); }
 .recording .name { font-weight: 700; }
+.recording small { display: block; font-size: 1.1rem; font-weight: 400; }
+.chapter a { display: inline-flex; align-items: center; min-height: 44px; }
 .recording .button.plain { grid-column: 2; grid-row: 1; width: auto; min-height: 48px; padding: 4px; }
 .recording .button.outline { grid-column: 1 / -1; }
 .recordings:empty, .pictures:empty { display: none; }
