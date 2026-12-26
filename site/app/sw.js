@@ -15,6 +15,7 @@ const FILES = [
   '/app/js/recorder.js',
   '/app/js/setup.js',
   '/app/js/store.js',
+  '/app/js/words.js',
   '/app/icons/icon-192.png',
   '/app/vendor/supabase-2.121.0.js',
   '/app/vendor/tus-4.3.1.min.js',

@@ -56,6 +56,7 @@ The app has two levels: the book, which is a list of chapters, and a chapter. Ev
 - `js/questions.js` holds the questions and the suggested chapters.
 - `js/store.js` saves everything on the person's device first, so the app works without a connection.
 - `js/cloud.js` handles sign-in, and copies everything to and from Supabase once the person has signed in. A person's first name is kept with their account as `mls_name`.
+- `js/words.js` asks people whether to turn their recordings into written words, and fetches the words.
 - `sw.js` lets the app open without a connection. If you add a file to the app, add it to the list there too.
 
 ### Where stories are saved online
@@ -66,6 +67,15 @@ For links in sign-in emails to come back to MyLifeStory, its addresses must be l
 
 - `https://mylifestory-57079.web.app/app/`
 - `https://mylifestory-57079--*.web.app/app/` (previews)
+
+### Turning recordings into written words
+
+The app sends recordings to [AssemblyAI](https://www.assemblyai.com), on its European servers, and shows the words under each recording. It only does this for people who have said yes in the app. Their answer is kept with their account as `mls_words`.
+
+- `supabase/functions/mls-transcribe` does the sending and collecting. It runs in the "Family Quiz" Supabase project, and has the service delete its copy once the words are saved. It checks who is signed in itself, so deploy it with JWT verification off.
+- `supabase/mls_002_transcripts.sql` makes the table for the words, `mls_transcripts`. People can only read their own. Deleting a recording deletes its words.
+- The AssemblyAI key is a Supabase secret called `MLS_ASSEMBLYAI_KEY`. Never put it in this repository. Without it, nothing is sent.
+- At most 20 hours per person and 100 hours in total are written out in 30 days, so costs can't run away. The numbers are at the top of the function. Leave auto-pay off at AssemblyAI, so that it stops when the credit runs out.
 
 To run it on your computer, run `python3 -m http.server 8000 --directory site` and open <http://localhost:8000/app/>.
 
