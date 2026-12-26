@@ -21,6 +21,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # Tells phones that already have the app that there is a new version.
+      - run: sed -i "s/const VERSION = 'dev'/const VERSION = '$GITHUB_SHA'/" site/app/sw.js
       # The Firebase project ID comes from .firebaserc.
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
