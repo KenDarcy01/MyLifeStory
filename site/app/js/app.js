@@ -6,6 +6,7 @@ import { cloud, startCloud, knownAccount, firstName, arrivedFrom, onlineUrl, wan
 import { accountView, signInView, passwordView, arrivedView, meView, savedOnline, drawSavedOnline } from './account.js';
 import { started, markStarted, welcomeView, installView, beginView, chooseView } from './setup.js';
 import { askWords, startWords, tryAgain, wordsOffer } from './words.js';
+import { podcastView, episodeView, arrangeView, leftOutView, podcastRow } from './podcast.js';
 import * as store from './store.js';
 
 // The app has two levels: the book (a list of chapters), and a chapter. Everything said, written or added
@@ -323,6 +324,7 @@ async function bookView() {
       h('span', { class: 'grow' }, h('b', {}, chapter.title), h('span', { class: 'sub' }, summary(about.get(chapter.id)))),
       icon('next', 24, 2.6))))),
     ],
+    podcastRow(media),
     loose.length > 0 && looseRow(loose.length));
 }
 
@@ -817,6 +819,10 @@ const VIEWS = {
   loose: looseView,
   order: orderView,
   me: meView,
+  podcast: podcastView,
+  episode: episodeView,
+  arrange: arrangeView,
+  leftout: leftOutView,
   // Addresses from before the screens were rearranged.
   story: memoryView,
   ask: questionsView,

@@ -57,6 +57,7 @@ The app has two levels: the book, which is a list of chapters, and a chapter. Ev
 - `js/store.js` saves everything on the person's device first, so the app works without a connection.
 - `js/cloud.js` handles sign-in, and copies everything to and from Supabase once the person has signed in. A person's first name is kept with their account as `mls_name`.
 - `js/words.js` asks people whether to turn their recordings into written words, and fetches the words.
+- `js/podcast.js` has the My podcast screens, and plays an episode. `js/clips.js` lists the narrator's questions and the music, which are in `podcast/`.
 - `sw.js` lets the app open without a connection. If you add a file to the app, add it to the list there too.
 
 ### Where stories are saved online
@@ -76,6 +77,16 @@ The app sends recordings to [AssemblyAI](https://www.assemblyai.com), on its Eur
 - `supabase/mls_002_transcripts.sql` makes the table for the words, `mls_transcripts`. People can only read their own. Deleting a recording deletes its words.
 - The AssemblyAI key is a Supabase secret called `MLS_ASSEMBLYAI_KEY`. Never put it in this repository. Without it, nothing is sent.
 - At most 20 hours per person and 100 hours in total are written out in 30 days, so costs can't run away. The numbers are at the top of the function. Leave auto-pay off at AssemblyAI, so that it stops when the credit runs out.
+
+### Making podcast episodes
+
+Each chapter can become an episode made of the person's own recordings. Claude, from [Anthropic](https://www.anthropic.com), reads the written words of the chapter and chooses which sentences to play and in what order. The app then plays those parts of the recordings, with a computer voice asking the questions. No sound is sent away, and no new sound is made from the person's voice. It only happens for people who have said yes in the app, which is kept with their account as `mls_episodes`. Only the person can hear their episodes.
+
+- `supabase/functions/mls-episode` does the choosing. `edit.ts` splits the words into sentences and turns the answer into passages. Everything that isn't used is listed as left out, with the reason, and the person can put it back. Deploy both files with JWT verification off, because the function checks who is signed in itself.
+- `supabase/mls_003_episodes.sql` makes the tables. Run it after `mls_002_transcripts.sql`. Deleting a recording takes it out of every episode.
+- It uses the `ANTHROPIC_API_KEY` secret that is already in the Supabase project, which Oma's Cookbook uses too.
+- At most 20 episodes per person and 200 in total are made in 30 days, so costs can't run away. The numbers are at the top of the function.
+- If you change a question in `questions.js`, change it in the function too, and record a new clip.
 
 To run it on your computer, run `python3 -m http.server 8000 --directory site` and open <http://localhost:8000/app/>.
 

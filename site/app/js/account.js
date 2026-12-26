@@ -4,6 +4,7 @@ import { started, markStarted, forgetStarted, stepsLine } from './setup.js';
 import { installState, openInstall, place } from './install.js';
 import * as cloud from './cloud.js';
 import { askWords } from './words.js';
+import { stopEpisodes } from './podcast.js';
 
 const MIN_PASSWORD = 8;
 
@@ -221,6 +222,7 @@ export async function meView() {
         meView();
       }),
       user && setting('lines', cloud.wantsWords() === 'yes' ? 'Stop writing down what I say' : 'Write down what I say', async () => { if (await askWords()) meView(); }),
+      user && cloud.wantsEpisodes() === 'yes' && setting('headphones', 'Stop putting my podcast together', async () => { if (await stopEpisodes()) meView(); }),
       user && setting('pencil', 'Change my password', () => { location.hash = '#/password'; }),
       setting('addSquare', 'Use it on another phone or tablet', () => tell('On another phone or tablet',
         h('p', {}, user
