@@ -19,6 +19,8 @@ const ICONS = {
   addSquare: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/>',
   dotsAcross: '<g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></g>',
   dotsDown: '<g fill="currentColor" stroke="none"><circle cx="12" cy="5" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="12" cy="19" r="2.2"/></g>',
+  chapters: '<path d="M12 6c-3-2.5-6.5-2.5-9.5-1.5V19c3-1 6.5-1 9.5 1.5 3-2.5 6.5-2.5 9.5-1.5V4.5C18.5 3.5 15 3.5 12 6v14"/>',
+  question: '<circle cx="12" cy="12" r="9.5"/><path d="M9 9.5a3 3 0 1 1 4.2 2.7c-.8.4-1.2 1-1.2 1.8M12 17v.1"/>',
   lines: '<path d="M4 6h16M4 12h16M4 18h16"/>',
 };
 
@@ -53,4 +55,15 @@ export function ask(question, detail, action, cancel) {
     document.body.append(dialog);
     dialog.showModal();
   });
+}
+
+// Replaces what is on the page. nav is the part of the menu to mark as current.
+export function show(nav, title, ...content) {
+  document.title = title === 'MyLifeStory' ? title : `${title} | MyLifeStory`;
+  for (const link of document.querySelectorAll('[data-nav]')) {
+    if (link.dataset.nav === nav) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  document.getElementById('main').replaceChildren(...content.flat().filter(Boolean));
+  scrollTo(0, 0);
 }

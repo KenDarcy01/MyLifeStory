@@ -134,7 +134,8 @@ async function update() {
   return state;
 }
 
-export async function startInstall() {
+// quiet keeps the big message from opening by itself.
+export async function startInstall({ quiet }) {
   appWindow.addEventListener('change', update);
   addEventListener('appinstalled', markInstalled);
   addEventListener('installpromptready', () => {
@@ -142,5 +143,5 @@ export async function startInstall() {
     localStorage.removeItem(INSTALLED);
     update();
   });
-  if (await update() === 'no' && !sessionStorage.getItem(SEEN)) openInstall();
+  if (await update() === 'no' && !quiet && !sessionStorage.getItem(SEEN)) openInstall();
 }

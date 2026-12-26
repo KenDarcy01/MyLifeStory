@@ -6,13 +6,17 @@ const FILES = [
   '/app/',
   '/app/styles.css',
   '/app/manifest.webmanifest',
+  '/app/js/account.js',
   '/app/js/app.js',
+  '/app/js/cloud.js',
   '/app/js/dom.js',
   '/app/js/install.js',
   '/app/js/questions.js',
   '/app/js/recorder.js',
   '/app/js/store.js',
   '/app/icons/icon-192.png',
+  '/app/vendor/supabase-2.121.0.js',
+  '/app/vendor/tus-4.3.1.min.js',
   '/fonts/nunito-latin-wght-normal.woff2',
 ];
 

@@ -45,15 +45,26 @@ Each pull request also gets its own temporary preview address, posted as a comme
 
 The app is in `site/app/` and is published with the website, at `/app`. It is a web app that people install from their browser. It has no build step.
 
+- `js/app.js` has the screens: the three ways to begin (plan chapters, answer questions, just talk), the book, and each story.
 - `js/install.js` works out whether the app is installed and shows how to install it.
 - `js/recorder.js` records from the microphone.
-- `js/questions.js` holds the questions.
-- `js/store.js` saves stories, recordings, photos and videos. For now they stay on the person's own device.
+- `js/questions.js` holds the questions and the suggested chapters.
+- `js/store.js` saves everything on the person's device first, so the app works without a connection.
+- `js/cloud.js` handles sign-in, and copies everything to and from Supabase once the person has signed in. `js/account.js` has the sign-in screens.
 - `sw.js` lets the app open without a connection. If you add a file to the app, add it to the list there too.
+
+### Where stories are saved online
+
+They are in the "Family Quiz" Supabase project, which other apps use too. Everything that belongs to MyLifeStory starts with `mls`: the tables `mls_chapters`, `mls_stories` and `mls_media`, and the private file bucket `mls-media`. `supabase/mls_001_books.sql` is a record of how they were made. It has already been run, so don't run it again on that project.
+
+For links in sign-in emails to come back to MyLifeStory, its addresses must be listed under **Redirect URLs** in Supabase's [URL settings](https://supabase.com/dashboard/project/fpgrghfzlpfxoshlamjo/auth/url-configuration):
+
+- `https://mylifestory-57079.web.app/app/`
+- `https://mylifestory-57079--*.web.app/app/` (previews)
 
 To run it on your computer, run `python3 -m http.server 8000 --directory site` and open <http://localhost:8000/app/>.
 
-A preview address and the live address count as different apps, so stories recorded in one don't appear in the other.
+A preview address and the live address count as different apps, but both save online to the same place. Sign in with the same account to see the same stories in both.
 
 ## Good to know
 

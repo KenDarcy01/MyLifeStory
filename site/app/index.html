@@ -22,6 +22,8 @@
       dispatchEvent(new Event('installpromptready'));
     });
   </script>
+  <script defer src="/app/vendor/supabase-2.121.0.js"></script>
+  <script defer src="/app/vendor/tus-4.3.1.min.js"></script>
   <script type="module" src="/app/js/app.js"></script>
 </head>
 <body>
@@ -29,8 +31,8 @@
   <header class="bar">
     <a class="brand" href="#/">MyLifeStory</a>
     <nav aria-label="Main">
-      <a href="#/" data-nav="ask">Questions</a>
-      <a href="#/stories" data-nav="stories">My stories</a>
+      <a href="#/" data-nav="home">Home</a>
+      <a href="#/book" data-nav="book">My book</a>
     </nav>
   </header>
   <main id="main" tabindex="-1"><noscript><p>MyLifeStory needs JavaScript to be turned on.</p></noscript></main>

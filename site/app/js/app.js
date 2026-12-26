@@ -1,13 +1,16 @@
-import { h, icon, say, ask } from './dom.js';
+import { h, icon, say, ask, show } from './dom.js';
 import { startInstall } from './install.js';
-import { QUESTIONS, CHAPTERS, OWN_CHAPTER } from './questions.js';
+import { QUESTIONS, THEMES, questionsFor } from './questions.js';
 import { record, clock, micProblem } from './recorder.js';
+import { cloud, startCloud, wasSignedIn, arrivedFrom, onlineUrl } from './cloud.js';
+import { accountView, arrivedView } from './account.js';
 import * as store from './store.js';
 
 const main = document.getElementById('main');
 let leaveView = () => {};
 let urls = [];
-let skipped = 0;
+const skips = {}; // How many times the person has asked for another question, for each set of questions.
+let arrived = arrivedFrom; // Set when the app was opened from a link in an email.
 
 // Photos and videos are shown through temporary addresses, released when the view changes.
 function urlFor(blob) {
@@ -16,15 +19,14 @@ function urlFor(blob) {
   return url;
 }
 
-function show(nav, title, ...content) {
-  document.title = title === 'MyLifeStory' ? title : `${title} | MyLifeStory`;
-  for (const link of document.querySelectorAll('[data-nav]')) {
-    if (link.dataset.nav === nav) link.setAttribute('aria-current', 'page');
-    else link.removeAttribute('aria-current');
-  }
-  main.replaceChildren(...content.filter(Boolean));
-  scrollTo(0, 0);
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+// Does something that saves, and says so if it doesn't work.
+async function saving(work) {
+  try { return await work(); } catch (error) { console.error(error); say(store.saveProblem(error)); return undefined; }
 }
+
+/* Adding to a story */
 
 // getStory is called only once there is something to save, so empty stories aren't left behind.
 async function recordInto(title, getStory) {
@@ -33,17 +35,14 @@ async function recordInto(title, getStory) {
     recording = await record(title);
   } catch (error) {
     say(micProblem(error));
-    return null;
+    return undefined;
   }
-  try {
+  return saving(async () => {
     const story = await getStory();
     await store.addMedia(story.id, { kind: 'audio', blob: recording.blob, seconds: recording.seconds });
     say(recording.interrupted ? 'The recording stopped early. What you said up to then is saved.' : 'Your recording is saved.');
     return story;
-  } catch (error) {
-    say(store.saveProblem(error));
-    return null;
-  }
+  });
 }
 
 function pickButton(getStory, done) {
@@ -78,95 +77,294 @@ function pickButton(getStory, done) {
 
 const openStory = (story) => { location.hash = `#/story/${story.id}`; };
 
-async function askView() {
-  const answered = new Set((await store.allStories()).map((story) => story.questionId));
-  const open = QUESTIONS.filter((question) => !answered.has(question.id));
-  if (!open.length) {
-    show('ask', 'MyLifeStory', h('h1', {}, 'You’ve answered every question'),
-      h('p', {}, 'You can add more to any story, or tell one of your own.'),
-      h('a', { class: 'button', href: '#/stories' }, 'See my stories'),
-      h('a', { class: 'button outline', href: '#/own' }, 'Tell a story of my own'));
-    return;
-  }
-  const question = open[skipped % open.length];
-  const getStory = () => store.storyFor(question);
-  show('ask', 'MyLifeStory',
-    h('p', { class: 'chapter' }, question.chapter),
-    h('h1', {}, question.text),
+// The microphone and the other ways to answer.
+function answerWith(title, getStory, hint) {
+  return [
     h('button', {
-      class: 'mic', 'aria-label': 'Record my answer',
-      onclick: async () => { const story = await recordInto(question.text, getStory); if (story) openStory(story); },
+      class: 'mic', 'aria-label': 'Start recording',
+      onclick: async () => { const story = await recordInto(title, getStory); if (story) openStory(story); },
     }, icon('mic', 60)),
-    h('p', { class: 'calm' }, 'Tap and tell me about it'),
-    h('div', { class: 'stack' },
-      h('button', {
-        class: 'button outline',
-        onclick: async () => {
-          try { openStory(await getStory()); } catch (error) { say(store.saveProblem(error)); }
-        },
-      }, 'I’d rather type'),
-      pickButton(getStory, openStory),
-      open.length > 1 && h('button', { class: 'button plain', onclick: () => { skipped += 1; render(); } }, 'Ask me something else')));
+    h('p', { class: 'calm' }, hint),
+    h('button', { class: 'button outline', onclick: async () => { const story = await saving(getStory); if (story) openStory(story); } }, 'I’d rather type'),
+    pickButton(getStory, openStory),
+  ];
 }
 
-function ownView() {
-  const input = h('input', { type: 'text', id: 'own-title', maxlength: 120, autocomplete: 'off', required: true });
-  show('ask', 'A story of my own',
-    h('h1', {}, 'Tell a story of your own'),
+/* The three ways to build a book */
+
+const way = (href, name, colour, title, detail) => h('li', {}, h('a', { class: `way ${colour}`, href },
+  icon(name, 40), h('span', {}, h('strong', {}, title), h('span', {}, detail))));
+
+async function homeView() {
+  const stories = await store.allStories();
+  const latest = stories.reduce((a, b) => (a && a.updatedAt > b.updatedAt ? a : b), null);
+  show('home', 'MyLifeStory',
+    h('h1', {}, 'How would you like to tell your story?'),
+    h('ul', { class: 'cards' },
+      way('#/plan', 'chapters', 'sun', 'Plan my chapters', 'Choose the chapters of your book, then fill them in one by one.'),
+      way('#/ask', 'question', 'peach', 'Ask me questions', 'A good way in if you’re not sure where to start.'),
+      way('#/talk', 'mic', 'coral', 'Just talk', 'No questions. Say whatever comes to mind, and sort it out later.')),
+    h('p', {}, 'Mix them as you like. It all goes into the same book.'),
+    latest && [h('h2', {}, 'Carry on with'), h('a', { class: 'card', href: `#/story/${latest.id}` }, h('strong', {}, latest.title))],
+    h('a', { class: 'button outline', href: '#/account', id: 'account-link' }, accountLabel()));
+}
+
+// Shows one unanswered question. chapterFor(question) gives the chapter the answer belongs in.
+async function question(key, nav, chapter, open, chapterFor, extra = []) {
+  const skip = skips[key] ?? 0;
+  const current = open[skip % open.length];
+  const getStory = async () => {
+    const { id: chapterId } = await chapterFor(current);
+    return store.addStory({ questionId: current.id, chapterId, title: current.text });
+  };
+  show(nav, chapter ?? 'Questions',
+    h('p', { class: 'chapter' }, chapter ?? current.theme),
+    h('h1', {}, current.text),
+    answerWith(current.text, getStory, 'Tap and tell me about it'),
+    open.length > 1 && h('button', { class: 'button plain', onclick: () => { skips[key] = skip + 1; render(); } }, 'Ask me something else'),
+    extra);
+}
+
+async function askView() {
+  const answered = new Set((await store.allStories()).map((story) => story.questionId));
+  const open = QUESTIONS.filter((item) => !answered.has(item.id));
+  if (open.length) {
+    await question('ask', 'home', null, open, (item) => store.chapterForTheme(item.theme));
+    return;
+  }
+  show('home', 'Questions', h('h1', {}, 'You’ve answered every question'),
+    h('p', {}, 'You can add more to any story, or just talk.'),
+    h('a', { class: 'button', href: '#/book' }, 'See my book'),
+    h('a', { class: 'button outline', href: '#/talk' }, 'Just talk'));
+}
+
+function talkView() {
+  const title = `My thoughts, ${new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}`;
+  show('home', 'Just talk', h('h1', {}, 'Just talk'),
+    h('p', {}, 'Tell me anything, in any order. Afterwards you can give it a title and put it in a chapter.'),
+    answerWith('Just talk', () => store.addStory({ title }), 'Tap and start talking'));
+}
+
+async function planView() {
+  const chapters = await store.allChapters();
+  const stories = await store.allStories();
+  const change = async (work, focusId) => {
+    await saving(work);
+    await planView();
+    (document.getElementById(focusId) ?? main).focus({ preventScroll: !document.getElementById(focusId) });
+  };
+  const place = scrollY;
+  const row = (chapter, i) => {
+    const name = h('input', {
+      type: 'text', value: chapter.title, maxlength: 200, 'aria-label': `Name of chapter ${i + 1}`,
+      onchange: async () => {
+        const title = name.value.trim();
+        if (!title) { name.value = chapter.title; return; }
+        await saving(() => store.updateChapter(chapter.id, { title }));
+        chapter.title = title;
+      },
+    });
+    const button = (id, label, disabled, onclick) => h('button', {
+      class: 'button outline small', id: `${id}-${chapter.id}`, disabled, onclick, 'aria-label': `${label} chapter ${i + 1}`,
+    }, label);
+    return h('li', { class: 'plan-row' }, h('span', { class: 'number', 'aria-hidden': 'true' }, String(i + 1)), name,
+      h('div', { class: 'row-buttons' },
+        button('up', 'Move up', i === 0, () => change(() => store.moveChapter(chapter.id, -1), `up-${chapter.id}`)),
+        button('down', 'Move down', i === chapters.length - 1, () => change(() => store.moveChapter(chapter.id, 1), `down-${chapter.id}`)),
+        button('remove', 'Remove', false, async () => {
+          const inside = stories.filter((story) => story.chapterId === chapter.id).length;
+          if (inside && !await ask(`Remove “${chapter.title}”?`, 'Its stories stay in your book, under “Not in a chapter yet”.', 'Remove the chapter', 'Keep it')) return;
+          await change(() => store.deleteChapter(chapter.id));
+        })));
+  };
+  const own = h('input', { type: 'text', id: 'own-chapter', maxlength: 200, autocomplete: 'off', required: true });
+  const ideas = THEMES.filter((theme) => !chapters.some((chapter) => chapter.theme === theme));
+  show('home', 'Plan my chapters', h('h1', {}, 'Plan my chapters'),
+    h('p', {}, 'Choose what your book will be about. You can change this whenever you like.'),
+    chapters.length > 0 && h('ol', { class: 'cards' }, chapters.map(row)),
+    ideas.length > 0 && [h('h2', {}, chapters.length ? 'More ideas' : 'Tap the ones you’d like'),
+      h('ul', { class: 'ideas' }, ideas.map((theme) => h('li', {}, h('button', {
+        class: 'button outline', onclick: () => change(() => store.addChapter({ title: theme, theme })),
+      }, icon('addSquare'), theme))))],
     h('form', {
       class: 'stack',
-      onsubmit: async (event) => {
+      onsubmit: (event) => {
         event.preventDefault();
-        const title = input.value.trim();
-        if (!title) return;
-        try { openStory(await store.newStory({ chapter: OWN_CHAPTER, title })); } catch (error) { say(store.saveProblem(error)); }
+        const title = own.value.trim();
+        if (title) change(() => store.addChapter({ title }), 'own-chapter');
       },
-    }, h('label', { for: 'own-title' }, 'What is it about?'), input, h('button', { class: 'button' }, 'Start this story')));
+    }, h('label', { for: 'own-chapter' }, 'Or add a chapter of your own'), own, h('button', { class: 'button outline' }, 'Add this chapter')),
+    chapters.length > 0 && h('a', { class: 'button big', href: '#/book' }, 'Start filling them in'));
+  scrollTo(0, place);
 }
+
+/* The book */
+
+// Says whether everything is saved online. It is redrawn whenever that changes.
+function drawSavedOnline(line = document.getElementById('saved-online')) {
+  if (!line) return;
+  const waiting = count(cloud.left, 'thing', 'things');
+  const text = {
+    off: wasSignedIn()
+      ? 'You’ve been signed out, so new stories are only saved on this device. Sign in again to save them online.'
+      : 'Your stories are saved on this device only. If you delete the app or lose the device, they’ll be lost.',
+    saving: cloud.left ? `Saving online… ${waiting} to go. Keep MyLifeStory open.` : 'Checking that everything is saved online…',
+    saved: 'Everything is saved online.',
+    waiting: `You’re not connected.${cloud.left ? ` ${waiting} will be saved online when you are.` : ''}`,
+    problem: `${cloud.left ? `${waiting} couldn’t be saved online yet.` : 'We couldn’t check your stories online.'} It’s all safe on this device, and we’ll keep trying.`,
+  }[cloud.status];
+  line.replaceChildren(h('p', {}, text), cloud.user
+    ? h('a', { href: '#/account' }, 'My account')
+    : h('a', { class: 'button', href: '#/account' }, wasSignedIn() ? 'Sign in' : 'Keep them safe online'));
+}
+
+function savedOnline() {
+  const line = h('div', { class: 'note', id: 'saved-online' });
+  drawSavedOnline(line);
+  return line;
+}
+
+const accountLabel = () => (cloud.user ? 'My account' : 'Sign in or create an account');
+
+addEventListener('cloudchange', () => {
+  drawSavedOnline();
+  const link = document.getElementById('account-link');
+  if (link) link.textContent = accountLabel();
+});
+
+async function storyCard(story) {
+  const media = await store.mediaFor(story.id);
+  const total = (kind, one, many) => {
+    const n = media.filter((item) => item.kind === kind).length;
+    return n > 0 && count(n, one, many);
+  };
+  const parts = [total('audio', 'recording', 'recordings'), total('photo', 'photo', 'photos'),
+    total('video', 'video', 'videos'), story.text.trim() && 'some writing'].filter(Boolean);
+  return h('li', {}, h('a', { class: 'card', href: `#/story/${story.id}` },
+    h('strong', {}, story.title), h('span', {}, parts.join(', ') || 'Nothing added yet')));
+}
+
+async function bookView() {
+  const chapters = await store.allChapters();
+  const stories = await store.allStories();
+  const known = new Set(chapters.map((chapter) => chapter.id));
+  const loose = stories.filter((story) => !known.has(story.chapterId));
+  const sections = await Promise.all(chapters.map(async (chapter, i) => {
+    const own = stories.filter((story) => story.chapterId === chapter.id);
+    return h('section', { class: 'book-chapter' },
+      h('h2', {}, `${i + 1}. ${chapter.title}`),
+      own.length > 0 && h('ul', { class: 'cards' }, ...await Promise.all(own.map(storyCard))),
+      h('a', { class: 'button outline', href: `#/chapter/${chapter.id}` }, own.length ? 'Add more to this chapter' : 'Start this chapter'));
+  }));
+  const empty = !chapters.length && !stories.length;
+  show('book', 'My book', h('h1', {}, 'My book'),
+    savedOnline(),
+    empty && [h('p', {}, 'Your book is empty. Choose how you’d like to begin.'), h('a', { class: 'button big', href: '#/' }, 'Begin my story')],
+    sections,
+    loose.length > 0 && h('section', { class: 'book-chapter' }, h('h2', {}, 'Not in a chapter yet'),
+      h('p', {}, 'Open one to put it in a chapter.'),
+      h('ul', { class: 'cards' }, ...await Promise.all(loose.map(storyCard)))),
+    !empty && h('a', { class: 'button plain', href: '#/plan' }, 'Change my chapters'));
+}
+
+async function chapterView(id) {
+  const chapter = (await store.allChapters()).find((item) => item.id === id);
+  if (!chapter) { location.replace('#/book'); return; }
+  const stories = (await store.allStories()).filter((story) => story.chapterId === id);
+  const answered = new Set(stories.map((story) => story.questionId));
+  const open = questionsFor(chapter).filter((item) => !answered.has(item.id));
+  const soFar = stories.length > 0 && [h('h2', {}, 'In this chapter so far'), h('ul', { class: 'cards' }, ...await Promise.all(stories.map(storyCard)))];
+  const back = h('a', { class: 'button plain', href: '#/book' }, 'Back to my book');
+  if (open.length) {
+    await question(id, 'book', chapter.title, open, async () => chapter, [soFar, back].flat());
+    return;
+  }
+  show('book', chapter.title, h('h1', {}, chapter.title), h('p', {}, 'Is there anything else you’d like to say in this chapter?'),
+    answerWith(chapter.title, () => store.addStory({ chapterId: id, title: `More about ${chapter.title}`.slice(0, 300) }), 'Tap and tell me about it'), soFar, back);
+}
+
+/* One story */
 
 function recordingRow(item, number, remove) {
   const audio = new Audio();
-  const label = h('span', {}, `Listen (${clock(item.seconds)})`);
+  const words = `Listen${item.seconds == null ? '' : ` (${clock(item.seconds)})`}`;
+  const label = h('span', {}, words);
   const image = h('span', { class: 'row-icon' }, icon('play'));
-  const stopped = () => { image.replaceChildren(icon('play')); label.textContent = `Listen (${clock(item.seconds)})`; };
   const button = h('button', {
     class: 'button outline',
     onclick: async () => {
       if (!audio.paused) { audio.pause(); return; }
       // Only one recording plays at a time.
       dispatchEvent(new Event('stopaudio'));
-      if (!audio.src) audio.src = urlFor(item.blob);
       try {
+        if (!audio.src) audio.src = item.blob ? urlFor(item.blob) : await onlineUrl(item);
         await audio.play();
         image.replaceChildren(icon('stop'));
         label.textContent = 'Stop';
-      } catch { say('Sorry, this recording can’t be played on this device.'); }
+      } catch (error) {
+        if (error.name === 'AbortError') return; // Stopped before it began.
+        console.error(error);
+        audio.removeAttribute('src');
+        say(item.blob ? 'Sorry, this recording can’t be played on this device.' : 'This recording couldn’t be fetched. Check that you’re connected to the internet, then try again.');
+      }
     },
   }, image, label);
   const stop = () => audio.pause();
-  audio.addEventListener('pause', () => { audio.currentTime = 0; stopped(); });
+  audio.addEventListener('pause', () => { audio.currentTime = 0; image.replaceChildren(icon('play')); label.textContent = words; });
   addEventListener('stopaudio', stop);
   return {
     row: h('li', { class: 'recording' }, h('span', { class: 'name' }, `Recording ${number}`), button,
+      item.tooBig && tooBig('recording'),
       h('button', { class: 'button plain', 'aria-label': `Delete recording ${number}`, onclick: () => remove(item, 'recording') }, 'Delete')),
     release: () => { stop(); removeEventListener('stopaudio', stop); },
   };
 }
 
+const tooBig = (what) => h('p', { class: 'too-big' }, `This ${what} is too large to save online. It’s only on this device.`);
+
 function pictureTile(item, remove) {
-  const url = urlFor(item.blob);
   const what = item.kind === 'video' ? 'video' : 'photo';
   const media = what === 'video'
-    ? h('video', { src: url, controls: true, playsinline: true, preload: 'metadata', 'aria-label': item.name || 'Video' })
-    : h('img', { src: url, alt: item.name || 'Photo' });
-  media.addEventListener('error', () => media.replaceWith(
-    h('p', { class: 'unseen' }, `This ${what} is saved, but this device can’t show it.`)));
-  return h('li', {}, media, h('button', { class: 'button plain', onclick: () => remove(item, what) }, `Delete ${what}`));
+    ? h('video', { controls: true, playsinline: true, preload: 'metadata', 'aria-label': item.name || 'Video' })
+    : h('img', { alt: item.name || 'Photo' });
+  const explain = (text) => media.replaceWith(h('p', { class: 'unseen' }, text));
+  media.addEventListener('error', () => explain(`This ${what} is saved, but this device can’t show it.`));
+  if (item.blob) media.src = urlFor(item.blob);
+  else {
+    onlineUrl(item).then((url) => { media.src = url; },
+      () => explain(`This ${what} is saved online. Connect to the internet to see it.`));
+  }
+  return h('li', {}, media, item.tooBig && tooBig(what),
+    h('button', { class: 'button plain', onclick: () => remove(item, what) }, `Delete ${what}`));
+}
+
+// A box whose words save themselves shortly after each pause, and straight away when leaving.
+function savedText(input, saved, status, save) {
+  let last = saved;
+  let timer;
+  const flush = async () => {
+    clearTimeout(timer);
+    const value = input.value;
+    if (value === last) return;
+    last = value;
+    try {
+      await save(value);
+      status.textContent = 'Your words are saved.';
+    } catch (error) {
+      last = null; // Not saved, so try again on the next change.
+      status.textContent = store.saveProblem(error);
+    }
+  };
+  input.addEventListener('input', () => { status.textContent = ''; clearTimeout(timer); timer = setTimeout(flush, 600); });
+  input.addEventListener('blur', flush);
+  return flush;
 }
 
 async function storyView(id) {
   const story = await store.getStory(id);
-  if (!story) { location.replace('#/stories'); return; }
+  if (!story) { location.replace('#/book'); return; }
+  const chapters = await store.allChapters();
+  const chapter = chapters.find((item) => item.id === story.chapterId);
 
   const recordings = h('ul', { class: 'recordings' });
   const pictures = h('ul', { class: 'pictures' });
@@ -191,102 +389,91 @@ async function storyView(id) {
     } catch { say(`Sorry, the ${what} couldn’t be deleted. Please try again.`); }
   }
 
-  // Typing is saved by itself shortly after each pause, and straight away when leaving.
+  const heading = h('h1', {}, story.title);
   const saved = h('p', { class: 'saved', role: 'status' });
   const text = h('textarea', { id: 'story-text', rows: 8 });
   text.value = story.text;
-  let timer;
-  let deleted = false;
-  const saveText = async () => {
-    clearTimeout(timer);
-    if (deleted || text.value === story.text) return;
-    story.text = text.value;
-    try {
-      await store.saveStory(story);
-      saved.textContent = 'Your words are saved.';
-    } catch (error) {
-      story.text = null; // Not saved, so try again on the next change.
-      saved.textContent = store.saveProblem(error);
-    }
-  };
-  text.addEventListener('input', () => { saved.textContent = ''; clearTimeout(timer); timer = setTimeout(saveText, 600); });
-  text.addEventListener('blur', saveText);
-  const onHide = () => { if (document.hidden) saveText(); };
+  const saveText = savedText(text, story.text, saved, (value) => store.updateStory(id, { text: value }));
+
+  const titleSaved = h('p', { class: 'saved', role: 'status' });
+  const title = h('input', { type: 'text', id: 'story-title', maxlength: 300, value: story.title, autocomplete: 'off' });
+  const saveTitle = savedText(title, story.title, titleSaved, async (value) => {
+    if (!value.trim()) return;
+    heading.textContent = value.trim();
+    await store.updateStory(id, { title: value.trim() });
+  });
+  const choice = h('select', {
+    id: 'story-chapter',
+    onchange: async () => {
+      await saving(() => store.updateStory(id, { chapterId: choice.value || null }));
+      titleSaved.textContent = choice.value ? 'It’s in that chapter now.' : 'It isn’t in a chapter now.';
+    },
+  }, h('option', { value: '' }, 'Not in a chapter yet'), chapters.map((item) => h('option', { value: item.id }, item.title)));
+  choice.value = chapter?.id ?? '';
+
+  const flush = () => { saveText(); saveTitle(); };
+  const onHide = () => { if (document.hidden) flush(); };
   document.addEventListener('visibilitychange', onHide);
   leaveView = () => {
-    saveText();
+    flush();
     document.removeEventListener('visibilitychange', onHide);
     releases.forEach((release) => release());
   };
 
   await drawMedia();
-  show('stories', story.title,
-    h('p', { class: 'chapter' }, story.chapter),
-    h('h1', {}, story.title),
+  show('book', story.title,
+    chapter && h('p', { class: 'chapter' }, chapter.title),
+    heading,
     recordings,
     h('button', {
       class: 'button big tomato',
-      onclick: async () => { if (await recordInto(story.title, async () => story)) await drawMedia(); },
+      onclick: async () => { if (await recordInto(heading.textContent, async () => story)) await drawMedia(); },
     }, icon('mic'), 'Record'),
     h('label', { for: 'story-text', class: 'field' }, 'Write it here if you’d rather type'),
     text, saved,
     pictures,
     pickButton(async () => story, drawMedia),
-    h('a', { class: 'button', href: '#/stories' }, 'I’m done for now'),
+    h('section', { class: 'panel' }, h('h2', {}, 'Its place in your book'),
+      h('label', { for: 'story-title' }, 'Title'), title,
+      h('label', { for: 'story-chapter' }, 'Chapter'), choice, titleSaved,
+      !chapters.length && h('a', { href: '#/plan' }, 'Plan my chapters')),
+    h('a', { class: 'button', href: '#/book' }, 'I’m done for now'),
     h('button', {
       class: 'button plain',
       onclick: async () => {
         if (!await ask('Delete this whole story?', 'Its recordings, photos, videos and words will be deleted. You won’t be able to get them back.', 'Delete the story', 'Keep it')) return;
         try {
           await store.deleteStory(id);
-          deleted = true;
-          location.hash = '#/stories';
+          location.hash = '#/book';
           say('The story is deleted.');
         } catch { say('Sorry, the story couldn’t be deleted. Please try again.'); }
       },
     }, 'Delete this story'));
 }
 
-const count = (n, one, many) => n && `${n} ${n === 1 ? one : many}`;
+/* Moving between views */
 
-async function storiesView() {
-  const stories = (await store.allStories()).sort((a, b) => a.createdAt - b.createdAt);
-  if (!stories.length) {
-    show('stories', 'My stories', h('h1', {}, 'My stories'),
-      h('p', {}, 'Your stories will appear here once you’ve answered a question.'),
-      h('a', { class: 'button', href: '#/' }, 'Ask me a question'),
-      h('a', { class: 'button outline', href: '#/own' }, 'Tell a story of my own'));
-    return;
-  }
-  const cards = await Promise.all(stories.map(async (story) => {
-    const media = await store.mediaFor(story.id);
-    const total = (kind) => media.filter((item) => item.kind === kind).length;
-    const parts = [count(total('audio'), 'recording', 'recordings'), count(total('photo'), 'photo', 'photos'),
-      count(total('video'), 'video', 'videos'), story.text.trim() && 'some writing'].filter(Boolean);
-    return { chapter: story.chapter, card: h('li', {}, h('a', { class: 'card', href: `#/story/${story.id}` },
-      h('strong', {}, story.title), h('span', {}, parts.join(', ') || 'Nothing added yet'))) };
-  }));
-  show('stories', 'My stories', h('h1', {}, 'My stories'),
-    h('p', { class: 'note' }, 'Your stories are saved on this device only. If you delete the app or lose the device, they’ll be lost.'),
-    ...CHAPTERS.flatMap((chapter) => {
-      const own = cards.filter((item) => item.chapter === chapter);
-      return own.length ? [h('h2', {}, chapter), h('ul', { class: 'cards' }, own.map((item) => item.card))] : [];
-    }),
-    h('a', { class: 'button', href: '#/' }, 'Ask me another question'),
-    h('a', { class: 'button outline', href: '#/own' }, 'Tell a story of my own'));
+const VIEWS = {
+  '': homeView, ask: askView, talk: talkView, plan: planView, book: bookView, chapter: chapterView, story: storyView, account: accountView,
+};
+const currentView = () => location.hash.replace(/^#\/?/, '').split('/');
+
+// One at a time, so a slow view can't appear over the one chosen after it.
+let rendering = Promise.resolve();
+function render() {
+  rendering = rendering.then(renderNow);
+  return rendering;
 }
 
-async function render() {
+async function renderNow() {
   leaveView();
   leaveView = () => {};
   // Leaving the page while recording saves the recording.
   document.querySelector('dialog.listening')?.close();
-  const [view, id] = location.hash.replace(/^#\/?/, '').split('/');
   try {
-    if (view === 'story') await storyView(id);
-    else if (view === 'stories') await storiesView();
-    else if (view === 'own') ownView();
-    else await askView();
+    if (arrived) { arrivedView(arrived); return; }
+    const [view, id] = currentView();
+    await (VIEWS[view] ?? homeView)(id);
   } catch (error) {
     console.error(error);
     show('', 'MyLifeStory', h('h1', {}, 'Something went wrong'),
@@ -294,7 +481,22 @@ async function render() {
   }
 }
 
-addEventListener('hashchange', async () => { await render(); main.focus({ preventScroll: true }); });
-render();
-startInstall();
+async function start() {
+  addEventListener('hashchange', async () => {
+    // supabase-js empties the part after the # when it has read it. That isn't the person moving on.
+    if (arrived && !location.hash.startsWith('#/')) return;
+    arrived = null;
+    await render();
+    main.focus({ preventScroll: true });
+  });
+  // Show what has arrived from another device, unless the person is in the middle of something.
+  addEventListener('cloudpulled', () => { if (!arrived && ['', 'book'].includes(currentView()[0]) && !document.querySelector('dialog[open]')) render(); });
+  // Links from emails need us to know who is signed in first. Otherwise, show the app straight away.
+  const starting = startCloud().catch(console.error);
+  if (arrived) await starting;
+  await render();
+  startInstall({ quiet: Boolean(arrived) });
+}
+
+start();
 navigator.serviceWorker?.register('/app/sw.js', { scope: '/app/' }).catch(console.error);
