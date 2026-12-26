@@ -39,6 +39,22 @@ Go to the **Actions** tab, choose **Deploy website**, and click **Run workflow**
 2. Commit the change to `main`, or merge a pull request into it.
 3. Watch the **Actions** tab. A green tick means the change is live, and a red cross means it was not published. Click the run to see why.
 
+Each pull request also gets its own temporary preview address, posted as a comment on the pull request. It lasts 30 days, and anyone with the link can open it.
+
+## The app
+
+The app is in `site/app/` and is published with the website, at `/app`. It is a web app that people install from their browser. It has no build step.
+
+- `js/install.js` works out whether the app is installed and shows how to install it.
+- `js/recorder.js` records from the microphone.
+- `js/questions.js` holds the questions.
+- `js/store.js` saves stories, recordings, photos and videos. For now they stay on the person's own device.
+- `sw.js` lets the app open without a connection. If you add a file to the app, add it to the list there too.
+
+To run it on your computer, run `python3 -m http.server 8000 --directory site` and open <http://localhost:8000/app/>.
+
+A preview address and the live address count as different apps, so stories recorded in one don't appear in the other.
+
 ## Good to know
 
 - Everything in this repository is visible to anyone while the repository is public, including old versions of files.

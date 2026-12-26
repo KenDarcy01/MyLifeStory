@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>MyLifeStory</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#ffd866">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="MyLifeStory">
+  <link rel="manifest" href="/app/manifest.webmanifest">
+  <link rel="icon" href="/app/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/app/icons/apple-touch-icon.png">
+  <link rel="preload" href="/fonts/nunito-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/app/styles.css">
+  <script>
+    // Browsers offer the install prompt once, sometimes before the app has loaded. Keep it for install.js.
+    addEventListener('beforeinstallprompt', (event) => {
+      event.preventDefault();
+      window.installPrompt = event;
+      dispatchEvent(new Event('installpromptready'));
+    });
+  </script>
+  <script type="module" src="/app/js/app.js"></script>
+</head>
+<body>
+  <div id="install-banner"></div>
+  <header class="bar">
+    <a class="brand" href="#/">MyLifeStory</a>
+    <nav aria-label="Main">
+      <a href="#/" data-nav="ask">Questions</a>
+      <a href="#/stories" data-nav="stories">My stories</a>
+    </nav>
+  </header>
+  <main id="main" tabindex="-1"><noscript><p>MyLifeStory needs JavaScript to be turned on.</p></noscript></main>
+  <p id="status" class="toast" role="status"></p>
+</body>
+</html>

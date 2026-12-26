@@ -1,0 +1,29 @@
+name: Preview website
+
+# Publishes each pull request to its own temporary address, and posts the link on the pull request.
+# Anyone who has the link can open it.
+on: pull_request
+
+permissions:
+  contents: read
+  checks: write
+  pull-requests: write
+
+concurrency:
+  group: firebase-preview-${{ github.event.number }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    # Pull requests from copies of this repository can't use the Firebase key.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Tells phones that already have the app that there is a new version.
+      - run: sed -i "s/const VERSION = 'dev'/const VERSION = '$GITHUB_SHA'/" site/app/sw.js
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          expires: 30d
