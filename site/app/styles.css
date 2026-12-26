@@ -179,6 +179,12 @@ dialog.listening[open] { display: flex; flex-direction: column; justify-content:
 dialog.listening h2 { font-size: 2rem; }
 .wave { display: flex; align-items: center; justify-content: center; gap: 7px; height: 72px; }
 .wave span { width: 8px; height: 8px; border-radius: 4px; background: var(--tomato); }
+.hearing { align-self: center; padding: 10px 26px; border: 3px solid transparent; border-radius: 30px; font-weight: 800; }
+.hearing.on { background: var(--sun); border-color: var(--ink); }
+.hearing.on::before { content: "✓ "; }
+.cant-hear { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; border-radius: 22px; background: #fff; text-align: left; }
+.cant-hear:empty { display: none; }
+.cant-hear label { font-weight: 700; }
 .time { font-size: 2.6rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
 
 dialog.ask { width: min(100% - 40px, 480px); padding: 28px 24px; border-radius: 28px; }

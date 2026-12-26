@@ -40,7 +40,7 @@ async function recordInto(title, getStory) {
   return saving(async () => {
     const story = await getStory();
     await store.addMedia(story.id, { kind: 'audio', blob: recording.blob, seconds: recording.seconds });
-    say(recording.interrupted ? 'The recording stopped early. What you said up to then is saved.' : 'Your recording is saved.');
+    say(await recording.checked ? 'Your recording is saved, but there’s no sound in it. Check your microphone, then try again.' : recording.interrupted ? 'The recording stopped early. What you said up to then is saved.' : 'Your recording is saved.');
     return story;
   });
 }
