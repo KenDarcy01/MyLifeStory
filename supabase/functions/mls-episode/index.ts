@@ -23,10 +23,21 @@ const MOST_WORDS = 40_000; // About five hours of talking in one chapter.
 
 // The questions the narrator has recorded. Keep in step with site/app/js/questions.js.
 export const QUESTIONS: Record<string, string> = {
+  "born": "When and where were you born?",
+  "birth-story": "What story, if any, were you told about your birth?",
+  "siblings": "Had you any brothers or sisters, and what are their names?",
+  "family-place": "Where did you come in the family?",
   "home-smell": "What did your childhood home smell like?",
   "first-memory": "What is the very first thing you remember?",
   "played": "Where did you play, and who with?",
   "parents": "What were your parents like when you were small?",
+  "school-start": "At what age did you start school?",
+  "school-name": "What was the name of your school?",
+  "school-describe": "Can you describe your school?",
+  "class-size": "How many kids were in your class?",
+  "class-friends": "Who were your close friends in class?",
+  "sports": "Did you play any sports?",
+  "siblings-at-school": "How many of your brothers and sisters were at school at the same time as you?",
   "teacher": "Which teacher do you still think about?",
   "way-to-school": "How did you get to school, and what did you see on the way?",
   "school-trouble": "What got you into trouble?",
