@@ -70,7 +70,7 @@ For links in sign-in emails to come back to MyLifeStory, its addresses must be l
 
 ### Turning recordings into written words
 
-The app sends recordings to [AssemblyAI](https://www.assemblyai.com), on its European servers, and shows the words under each recording. It only does this for people who have said yes in the app. Their answer is kept with their account as `mls_words`.
+The app sends recordings to [AssemblyAI](https://www.assemblyai.com), on its European servers, and shows the words under each recording. It only does this for people who have said yes, under Me. It isn't offered anywhere else yet, because it is meant for when someone is ready to make their book. Their answer is kept with their account as `mls_words`.
 
 - `supabase/functions/mls-transcribe` does the sending and collecting. It runs in the "Family Quiz" Supabase project, and has the service delete its copy once the words are saved. It checks who is signed in itself, so deploy it with JWT verification off.
 - `supabase/mls_002_transcripts.sql` makes the table for the words, `mls_transcripts`. People can only read their own. Deleting a recording deletes its words.
