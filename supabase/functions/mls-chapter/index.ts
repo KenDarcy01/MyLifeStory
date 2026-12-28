@@ -26,7 +26,7 @@ const LONGEST_ANSWER = 20_000; // Letters.
 type Word = [start: number, end: number, text: string]; // Times in milliseconds.
 type Source = { media_id: string | null; title: string; recorded_at: number; typed: string | null; timings: Word[] | null };
 type Said = { media: string | null; start: number; end: number; text: string }; // Times in seconds.
-type Para = { id: string; text?: string; said?: Said[]; photo?: string };
+type Para = { id: string; text?: string; said?: Said[]; photo?: string; out?: boolean };
 
 const ENDS = /[.!?…]["'”’)]*$/;
 const SHORT_FORMS = /^(mr|mrs|ms|dr|fr|sr|st|no)\.$/i;
@@ -252,7 +252,7 @@ Deno.serve(async (req) => {
     if (action !== "answer" || typeof answer !== "string" || !answer.trim() || answer.length > LONGEST_ANSWER) return json({ error: "What was the answer?" }, 400);
     const row = await check(admin.from("mls_written").select("paras, ideas").eq("chapter_id", chapterId).eq("user_id", user.id).maybeSingle());
     const idea = row?.ideas.find((one: { id: string }) => one.id === ideaId);
-    const paras: Para[] = row?.paras.filter((para: Para) => para.text) ?? [];
+    const paras: Para[] = row?.paras.filter((para: Para) => para.text && !para.out) ?? [];
     if (!idea || !paras.length) return json({ error: "That isn’t in the chapter any more." }, 404);
     const useId = await check(admin.rpc("mls_written_use", { p_user: user.id, p_kind: "answer", p_each: ANSWERS_EACH, p_everyone: ANSWERS_EVERYONE }));
     if (!useId) return json({ result: "full" });
