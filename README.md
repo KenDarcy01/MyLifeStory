@@ -58,6 +58,7 @@ The app has two levels: the book, which is a list of chapters, and a chapter. Ev
 - `js/cloud.js` handles sign-in, and copies everything to and from Supabase once the person has signed in. A person's first name is kept with their account as `mls_name`.
 - `js/words.js` asks people whether to turn their recordings into written words, and fetches the words.
 - `js/podcast.js` has the My podcast screens, and plays an episode. `js/clips.js` lists the narrator's questions and the music, which are in `podcast/`.
+- `js/review.js` has the screens for reading a written chapter, changing it, and answering suggestions.
 - `sw.js` lets the app open without a connection. If you add a file to the app, add it to the list there too.
 
 ### Where stories are saved online
@@ -91,6 +92,13 @@ Each chapter can become an episode made of the person's own recordings. Claude, 
 To run it on your computer, run `python3 -m http.server 8000 --directory site` and open <http://localhost:8000/app/>.
 
 A preview address and the live address count as different apps, but both save online to the same place. Sign in with the same account to see the same stories in both.
+
+### Writing the chapters
+
+Claude can write a chapter of the book from the written words of its recordings, and from anything typed. The person reads it in the app, taps a paragraph to change it, leave it out or see and hear what they really said, and then gets up to five suggestions, one at a time. They answer by talking or typing, or skip it. Each change is shown first and is only used if they say yes. It only happens for people who have said yes in the app, which is kept with their account as `mls_book`. Reading and changing a chapter by hand sends nothing to Claude.
+
+- `supabase/functions/mls-chapter` writes a chapter, and works an answer into it. Deploy it with JWT verification off, because it checks who is signed in itself. The limits on use are at the top of the file.
+- `supabase/mls_004_chapters.sql` makes the tables. Run it after `mls_003_episodes.sql`. Deleting a recording takes it out of what a chapter shows as said, but the words the person has read and kept stay.
 
 ## Good to know
 
