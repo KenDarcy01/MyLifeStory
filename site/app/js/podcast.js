@@ -4,7 +4,6 @@
 import { h, icon, say, dialog, show } from './dom.js';
 import { clock } from './recorder.js';
 import { cloud, wantsWords, wantsEpisodes, setWantsEpisodes, makeEpisode, fetchEpisodes, savePieces, onlineUrl } from './cloud.js';
-import { askWords } from './words.js';
 import { QUESTIONS, THEMES, questionsFor } from './questions.js';
 import { CLIPS } from './clips.js';
 import * as store from './store.js';
@@ -386,10 +385,10 @@ function pieceDot(piece, items) {
 
 /* The screens */
 
-// On My book, for someone who has recorded something and saved it online.
+// On My book, for someone who has asked for their recordings to be written down, which an episode needs.
 export function podcastRow(media) {
-  const any = [...media.values()].flat().some((item) => item.kind === 'audio' && item.syncedAt);
-  return cloud.user && any && h('a', { class: 'row white', href: '#/podcast' }, icon('headphones', 28),
+  const any = wantsWords() === 'yes' && [...media.values()].flat().some((item) => item.kind === 'audio' && item.syncedAt);
+  return any && h('a', { class: 'row white', href: '#/podcast' }, icon('headphones', 28),
     h('span', { class: 'grow' }, h('b', {}, 'My podcast'), h('span', { class: 'sub' }, 'Hear your chapters as episodes')), icon('next', 24, 2.6));
 }
 
@@ -466,7 +465,8 @@ export async function episodeView(id, offline) {
           h('p', {}, 'We can join your recordings into one episode. It keeps to the subject, puts things in order, and leaves out what you said twice. You can change what it chose.'),
           wantsWords() !== 'yes' ? [
             h('p', { class: 'note' }, 'First your recordings need to be written down, so that the right parts can be found.'),
-            h('button', { class: 'button', onclick: async () => { if (await askWords()) episodeView(id); } }, 'Write down what I say'),
+            h('p', {}, 'You can switch that on under Me, with “Write down what I say”.'),
+            h('a', { class: 'button', href: '#/me' }, 'Go to Me'),
           ] : [
             waiting.length > 0 && h('p', { class: 'note' }, `${count(waiting.length, 'recording is', 'recordings are')} still being written down. ${ready.length ? 'You can wait, or start with the others.' : 'Please come back in a few minutes.'}`),
             h('button', { class: 'button', disabled: !ready.length, onclick: () => make(id) }, 'Put my episode together'),

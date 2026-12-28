@@ -5,7 +5,7 @@ import { record, clock, micProblem } from './recorder.js';
 import { cloud, startCloud, knownAccount, firstName, arrivedFrom, onlineUrl, wantsWords } from './cloud.js';
 import { accountView, signInView, passwordView, arrivedView, meView, savedOnline, drawSavedOnline } from './account.js';
 import { started, markStarted, welcomeView, installView, beginView, chooseView } from './setup.js';
-import { askWords, startWords, tryAgain, wordsOffer } from './words.js';
+import { startWords, tryAgain } from './words.js';
 import { podcastView, episodeView, arrangeView, leftOutView, podcastRow } from './podcast.js';
 import * as store from './store.js';
 
@@ -311,7 +311,6 @@ async function bookView() {
   show({ title: 'My book', tab: 'book' },
     reminder,
     h('div', {}, h('h1', {}, name ? `${name}’s story` : 'My life story'), savedOnline(true)),
-    wordsOffer(media),
     latest ? hero('Carry on where you left off', latest.title, `You last added to it ${lastAdded(about.get(latest.id).latest)}`, `#/chapter/${latest.id}`, [icon('mic', 28), 'Carry on'])
       : chapters.length ? hero('A good place to start', chapters[0].title, 'Your first chapter', `#/chapter/${chapters[0].id}`, [icon('mic', 28), 'Start this chapter'])
         : loose.length ? hero('Your book has no chapters yet', 'Choose your chapters', 'Then you can put what you’ve said into them.', '#/choose', 'Choose my chapters')
@@ -460,9 +459,9 @@ function drawWords(box, item, isWritten, addToWriting) {
     }
     if (status === 'done') return [h('p', { class: 'sub' }, 'No words were heard in this recording.')];
     // Someone who has said no can still read what was written down before.
-    if (cloud.user && wantsWords() !== 'yes') return [small('Write down what I said', askWords)];
+    if (wantsWords() !== 'yes') return [];
     if (status === 'failed') return [h('p', { class: 'sub' }, 'This one couldn’t be written down.'), small('Try again', () => tryAgain(item.id))];
-    if (!cloud.user || item.tooBig) return [];
+    if (item.tooBig) return [];
     return [h('p', { class: 'sub' }, 'The words will appear here when they’re ready.')];
   })());
   box.hidden = !box.childNodes.length;

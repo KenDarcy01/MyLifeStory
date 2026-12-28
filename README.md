@@ -71,7 +71,7 @@ For links in sign-in emails to come back to MyLifeStory, its addresses must be l
 
 ### Turning recordings into written words
 
-The app sends recordings to [AssemblyAI](https://www.assemblyai.com), on its European servers, and shows the words under each recording. It only does this for people who have said yes in the app. Their answer is kept with their account as `mls_words`.
+The app sends recordings to [AssemblyAI](https://www.assemblyai.com), on its European servers, and shows the words under each recording. It only does this for people who have said yes, under Me. It isn't offered anywhere else yet, because it is meant for when someone is ready to make their book. Their answer is kept with their account as `mls_words`.
 
 - `supabase/functions/mls-transcribe` does the sending and collecting. It runs in the "Family Quiz" Supabase project, and has the service delete its copy once the words are saved. It checks who is signed in itself, so deploy it with JWT verification off.
 - `supabase/mls_002_transcripts.sql` makes the table for the words, `mls_transcripts`. People can only read their own. Deleting a recording deletes its words.
@@ -80,7 +80,7 @@ The app sends recordings to [AssemblyAI](https://www.assemblyai.com), on its Eur
 
 ### Making podcast episodes
 
-Each chapter can become an episode made of the person's own recordings. Claude, from [Anthropic](https://www.anthropic.com), reads the written words of the chapter and chooses which sentences to play and in what order. The app then plays those parts of the recordings, with a computer voice asking the questions. No sound is sent away, and no new sound is made from the person's voice. It only happens for people who have said yes in the app, which is kept with their account as `mls_episodes`. Only the person can hear their episodes.
+Each chapter can become an episode made of the person's own recordings. Claude, from [Anthropic](https://www.anthropic.com), reads the written words of the chapter and chooses which sentences to play and in what order. The app then plays those parts of the recordings, with a computer voice asking the questions. No sound is sent away, and no new sound is made from the person's voice. It only happens for people who have said yes in the app, which is kept with their account as `mls_episodes`. Only the person can hear their episodes. My podcast is on My book, but only for people who have their recordings written down.
 
 - `supabase/functions/mls-episode` does the choosing. `edit.ts` splits the words into sentences and turns the answer into passages. Everything that isn't used is listed as left out, with the reason, and the person can put it back. Deploy both files with JWT verification off, because the function checks who is signed in itself.
 - `supabase/mls_003_episodes.sql` makes the tables. Run it after `mls_002_transcripts.sql`. Deleting a recording takes it out of every episode.

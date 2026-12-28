@@ -1,6 +1,6 @@
 // Turning recordings into written words. The work is done online by supabase/functions/mls-transcribe,
 // and only for people who have said yes. This asks them, and fetches the words when they are ready.
-import { h, icon, say, dialog } from './dom.js';
+import { h, say, dialog } from './dom.js';
 import { cloud, wantsWords, setWantsWords, writeOut, fetchWords } from './cloud.js';
 import * as store from './store.js';
 
@@ -44,16 +44,6 @@ export async function askWords() {
     run();
   }
   return true;
-}
-
-// On My book, for someone who has recordings saved online and hasn't been asked yet.
-export function wordsOffer(media) {
-  const any = [...media.values()].flat().some((item) => item.kind === 'audio' && item.syncedAt);
-  if (!cloud.user || wantsWords() || !any) return null;
-  const row = h('button', { class: 'row white', onclick: async () => { if (await askWords()) row.remove(); } },
-    icon('lines', 28), h('span', { class: 'grow' }, h('b', {}, 'See your words written down'),
-      h('span', { class: 'sub' }, 'From your recordings')), icon('next', 24, 2.6));
-  return row;
 }
 
 // For a recording that couldn't be written down.
