@@ -15,6 +15,7 @@ const FILES = [
   '/app/js/podcast.js',
   '/app/js/questions.js',
   '/app/js/recorder.js',
+  '/app/js/review.js',
   '/app/js/setup.js',
   '/app/js/store.js',
   '/app/js/words.js',

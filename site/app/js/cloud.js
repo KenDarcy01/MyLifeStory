@@ -112,6 +112,33 @@ export async function savePieces(chapter, pieces) {
   if (!rows.length) throw new Error('No such episode');
 }
 
+// Whether the person wants help with writing their book: 'yes', 'no' or undefined. The function checks it too.
+export const wantsBook = () => cloud.user?.user_metadata?.mls_book;
+export async function setWantsBook(answer) {
+  const { user } = await auth(client.auth.updateUser({ data: { mls_book: answer } }));
+  tell({ user });
+}
+
+async function askChapter(body) {
+  const { data, error } = await client.functions.invoke('mls-chapter', { body });
+  if (error) throw error;
+  return data;
+}
+// Asks supabase/functions/mls-chapter to write a chapter. Resolves to 'ok', 'busy' or 'full'.
+export const writeChapter = async (chapter) => (await askChapter({ action: 'write', chapter })).result;
+// Asks how a chapter would read with an answer worked in. Resolves to { result, change }. Nothing is saved.
+export const workIn = (chapter, idea, answer) => askChapter({ action: 'answer', chapter, idea, answer });
+
+// All of the person's written chapters.
+export const fetchWritten = () => check(client.from('mls_written').select('chapter_id, status, problem, paras, ideas, heard, finished, version, asked_at').order('chapter_id'));
+
+// Saves changes to a written chapter. Resolves to its new version, or to undefined if it has been changed
+// somewhere else since this version.
+export async function saveWritten(chapter, version, changes) {
+  const rows = await check(client.from('mls_written').update(changes).eq('chapter_id', chapter).eq('version', version).select('version'));
+  return rows[0]?.version;
+}
+
 export const signIn = (email, password) => auth(client.auth.signInWithPassword({ email, password }));
 
 // Resolves to true if the person is signed in, or false if they must first tap the link in an email.

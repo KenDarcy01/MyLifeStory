@@ -372,7 +372,7 @@ function episodePlayer(all) {
 }
 
 // A round button that plays one passage.
-function pieceDot(piece, items) {
+export function pieceDot(piece, items) {
   const button = h('button', { class: 'dot' });
   const { toggle, goTo } = sequence([passage(piece)], items, ({ playing }) => {
     button.replaceChildren(icon(playing ? 'stop' : 'play', 26));

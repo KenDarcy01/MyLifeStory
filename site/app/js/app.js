@@ -7,6 +7,7 @@ import { accountView, signInView, passwordView, arrivedView, meView, savedOnline
 import { started, markStarted, welcomeView, installView, beginView, chooseView } from './setup.js';
 import { startWords, tryAgain } from './words.js';
 import { podcastView, episodeView, arrangeView, leftOutView, podcastRow } from './podcast.js';
+import { readView, ideaView, finishView, readyToRead, isFinished, chapterRow, watchWritten } from './review.js';
 import * as store from './store.js';
 
 // The app has two levels: the book (a list of chapters), and a chapter. Everything said, written or added
@@ -308,10 +309,12 @@ async function bookView() {
     h('p', { class: 'sub strong' }, small), h('h2', {}, title), detail && h('p', { class: 'sub' }, detail),
     h('a', { class: 'button', href }, button));
 
+  const ready = readyToRead(chapters);
   show({ title: 'My book', tab: 'book' },
     reminder,
     h('div', {}, h('h1', {}, name ? `${name}’s story` : 'My life story'), savedOnline(true)),
-    latest ? hero('Carry on where you left off', latest.title, `You last added to it ${lastAdded(about.get(latest.id).latest)}`, `#/chapter/${latest.id}`, [icon('mic', 28), 'Carry on'])
+    ready ? hero('Your book', ready.title, ready.detail, ready.href, ready.button)
+      : latest ? hero('Carry on where you left off', latest.title, `You last added to it ${lastAdded(about.get(latest.id).latest)}`, `#/chapter/${latest.id}`, [icon('mic', 28), 'Carry on'])
       : chapters.length ? hero('A good place to start', chapters[0].title, 'Your first chapter', `#/chapter/${chapters[0].id}`, [icon('mic', 28), 'Start this chapter'])
         : loose.length ? hero('Your book has no chapters yet', 'Choose your chapters', 'Then you can put what you’ve said into them.', '#/choose', 'Choose my chapters')
           : hero('Your book is empty', 'How would you like to begin?', null, '#/begin', 'Begin my story'),
@@ -320,12 +323,16 @@ async function bookView() {
       h('ol', { class: 'list' }, chapters.map((chapter, i) => h('li', {}, h('a', {
         class: about.get(chapter.id).latest ? 'row' : 'row white', href: `#/chapter/${chapter.id}`,
       }, h('span', { class: 'number' }, String(i + 1)),
-      h('span', { class: 'grow' }, h('b', {}, chapter.title), h('span', { class: 'sub' }, summary(about.get(chapter.id)))),
+      h('span', { class: 'grow' }, h('b', {}, chapter.title), h('span', { class: 'sub' }, isFinished(chapter.id) ? '✓ Finished' : summary(about.get(chapter.id)))),
       icon('next', 24, 2.6))))),
     ],
     podcastRow(media),
     loose.length > 0 && looseRow(loose.length));
+  lookForChapters();
 }
+
+// Draws the screen again if a chapter has been written, or changed, since we last looked.
+const lookForChapters = () => { watchWritten(() => { if (idle()) render(); }); };
 
 const looseRow = (n) => h('a', { class: 'row white dashed', href: '#/loose' },
   h('span', { class: 'number coral' }, String(n)),
@@ -431,8 +438,10 @@ async function chapterView(id) {
     h('div', { class: 'pair' }, another(id, questions, 'Another question') || h('span'),
       h('button', { class: 'button plain small', onclick: () => { noQuestion.add(id); render(); } }, 'No question')))
     : questions.length > 0 && h('button', { class: 'button plain small start', onclick: () => { noQuestion.delete(id); render(); } }, icon('question', 22), 'Give me a question'),
+  chapterRow(id, recordings),
   rows.length ? byDay(rows)
     : h('p', { class: 'note' }, 'This chapter is waiting for its first memory. Press Record and start talking, or write, or add a photo.'));
+  lookForChapters();
 }
 
 /* One memory */
@@ -820,6 +829,9 @@ const VIEWS = {
   me: meView,
   podcast: podcastView,
   episode: episodeView,
+  read: readView,
+  idea: (id) => ideaView(id, { recordInto, photosButton }),
+  finish: finishView,
   arrange: arrangeView,
   leftout: leftOutView,
   // Addresses from before the screens were rearranged.
