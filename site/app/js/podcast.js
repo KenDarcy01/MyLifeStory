@@ -13,8 +13,8 @@ const TOO_LONG = 8 * 60000; // Something that takes longer than this has stopped
 const GAP = 0.45; // Seconds of quiet between passages.
 const SKIP = 15;
 
-export const questionText = Object.fromEntries([...QUESTIONS, ...questionsFor({})].map(({ id, text }) => [id, text]));
-export const WHY = {
+const questionText = Object.fromEntries([...QUESTIONS, ...questionsFor({})].map(({ id, text }) => [id, text]));
+const WHY = {
   off_topic: ['About something else', 'These may belong in another chapter.'],
   repeated: ['You told it more than once', 'Another telling is in the episode.'],
   false_start: ['Begun again', 'These were started and then broken off, or begun again.'],
@@ -28,7 +28,7 @@ let owner;           // Whose they are.
 let leaving = [];    // What to stop when the screen changes.
 let drawing = 0;     // Goes up with each screen, so that one that was still being prepared isn't shown over it.
 
-export function clean() {
+function clean() {
   drawing += 1;
   leaving.forEach((stop) => stop());
   leaving = [];
@@ -94,8 +94,8 @@ async function about(id) {
 }
 
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-export const lengthOf = (pieces) => pieces.reduce((total, piece) => total + piece.end - piece.start, 0);
-export const minutes = (seconds) => (seconds < 60 ? 'Less than a minute' : count(Math.round(seconds / 60), 'minute', 'minutes'));
+const lengthOf = (pieces) => pieces.reduce((total, piece) => total + piece.end - piece.start, 0);
+const minutes = (seconds) => (seconds < 60 ? 'Less than a minute' : count(Math.round(seconds / 60), 'minute', 'minutes'));
 const opening = (text, most = 90) => (text.length <= most ? text : `${text.slice(0, text.lastIndexOf(' ', most) + 1 || most).trim()}…`);
 
 /* Asking first */
@@ -198,7 +198,7 @@ function sequence(list, items, draw) {
     if (!sources.has(segment.media)) {
       const item = items.get(segment.media);
       const url = item.blob ? URL.createObjectURL(item.blob) : (async () => {
-        const file = await fetch(item.url ?? await onlineUrl(item));
+        const file = await fetch(await onlineUrl(item));
         if (!file.ok) throw new Error(`Recording answered ${file.status}`);
         return URL.createObjectURL(await file.blob());
       })();
@@ -323,7 +323,7 @@ function sequence(list, items, draw) {
 }
 
 // The big player at the top of an episode.
-export function episodePlayer(all) {
+function episodePlayer(all) {
   const list = running(all);
   const { chapter, episode, items } = all;
   const button = h('button', { class: 'dot large play' });
@@ -372,7 +372,7 @@ export function episodePlayer(all) {
 }
 
 // A round button that plays one passage.
-export function pieceDot(piece, items) {
+function pieceDot(piece, items) {
   const button = h('button', { class: 'dot' });
   const { toggle, goTo } = sequence([passage(piece)], items, ({ playing }) => {
     button.replaceChildren(icon(playing ? 'stop' : 'play', 26));
