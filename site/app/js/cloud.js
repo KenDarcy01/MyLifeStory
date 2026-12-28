@@ -88,6 +88,30 @@ export async function fetchWords(ids) {
   return words;
 }
 
+// Whether the person wants their written words put together as podcast episodes: 'yes', 'no' or undefined.
+// The function that makes them checks it too.
+export const wantsEpisodes = () => cloud.user?.user_metadata?.mls_episodes;
+export async function setWantsEpisodes(answer) {
+  const { user } = await auth(client.auth.updateUser({ data: { mls_episodes: answer } }));
+  tell({ user });
+}
+
+// Asks supabase/functions/mls-episode to put a chapter together. Resolves to 'ok', 'busy' or 'full'.
+export async function makeEpisode(chapter) {
+  const { data, error } = await client.functions.invoke('mls-episode', { body: { chapter } });
+  if (error) throw error;
+  return data.result;
+}
+
+// All of the person's episodes.
+export const fetchEpisodes = () => check(client.from('mls_episodes').select('chapter_id, status, problem, parts, pieces, heard, asked_at'));
+
+// Saves the order of an episode, and what is left out of it.
+export async function savePieces(chapter, pieces) {
+  const rows = await check(client.from('mls_episodes').update({ pieces }).eq('chapter_id', chapter).select('chapter_id'));
+  if (!rows.length) throw new Error('No such episode');
+}
+
 export const signIn = (email, password) => auth(client.auth.signInWithPassword({ email, password }));
 
 // Resolves to true if the person is signed in, or false if they must first tap the link in an email.
