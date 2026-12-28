@@ -227,6 +227,28 @@ export const markTooBig = (id) => run('readwrite', (tx) => {
   store.get(id).onsuccess = ({ target }) => { if (target.result && !target.result.deleted) store.put({ ...target.result, tooBig: true }); };
 });
 
+// Recordings that are saved online but whose words haven't been written out yet.
+export const unwritten = async () => (await getAll('media')).filter((item) => item.kind === 'audio' && item.syncedAt
+  && !['done', 'failed'].includes(item.words?.status));
+
+// Keeps the words of recordings, given as [{ id, status, text }]. They are made online, so they aren't a
+// change to send there. Resolves to true if anything is new.
+export async function keepWords(list) {
+  let changed = false;
+  await run('readwrite', (tx) => {
+    const media = tx.objectStore('media');
+    for (const { id, status, text } of list) {
+      media.get(id).onsuccess = ({ target }) => {
+        const item = target.result;
+        if (!item || item.deleted || (item.words?.status === status && item.words.text === text)) return;
+        changed = true;
+        media.put({ ...item, words: { status, text } });
+      };
+    }
+  });
+  return changed;
+}
+
 export const anyTooBig = async () => (await getAll('media')).some((item) => item.tooBig);
 
 // Takes in what is saved online, unless this device has something newer. Resolves to true if anything changed.

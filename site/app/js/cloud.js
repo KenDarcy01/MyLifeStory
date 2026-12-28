@@ -63,6 +63,31 @@ export async function setName(name) {
   if (cloud.user) await auth(client.auth.updateUser({ data: { mls_name: name } }));
 }
 
+// Whether the person wants their recordings written down: 'yes', 'no', or undefined if they haven't said.
+// It is kept with the account as "mls_words", and the function that sends recordings away checks it there.
+export const wantsWords = () => cloud.user?.user_metadata?.mls_words;
+export async function setWantsWords(answer) {
+  const { user } = await auth(client.auth.updateUser({ data: { mls_words: answer } }));
+  tell({ user });
+}
+
+// One round of supabase/functions/mls-transcribe. Resolves to { working, left, full, trouble }.
+export async function writeOut(again) {
+  const { data, error } = await client.functions.invoke('mls-transcribe', { body: { again } });
+  if (error) throw error;
+  return data;
+}
+
+// The words of these recordings, as far as they are ready.
+export async function fetchWords(ids) {
+  const words = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const rows = await check(client.from('mls_transcripts').select('media_id, status, body').in('media_id', ids.slice(i, i + 100)));
+    words.push(...rows.map((row) => ({ id: row.media_id, status: row.status, text: row.body })));
+  }
+  return words;
+}
+
 export const signIn = (email, password) => auth(client.auth.signInWithPassword({ email, password }));
 
 // Resolves to true if the person is signed in, or false if they must first tap the link in an email.
@@ -101,7 +126,7 @@ export async function signOut() {
 
 let deciding = null;
 function signedIn(user) {
-  if (cloud.user?.id === user.id) return undefined;
+  if (cloud.user?.id === user.id) { cloud.user = user; return undefined; }
   deciding ??= startAccount(user).finally(() => { deciding = null; });
   return deciding;
 }
@@ -240,6 +265,7 @@ async function syncOnce() {
     console.error(failure);
     syncSoon(60000);
   }
+  if (!failure) dispatchEvent(new Event('cloudsaved'));
   const left = await count();
   tell({ left, status: !failure ? (left ? 'saving' : 'saved') : navigator.onLine && !isOffline(failure) ? 'problem' : 'waiting' });
 }

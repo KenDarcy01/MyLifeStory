@@ -3,6 +3,7 @@ import { h, icon, show, say, askText, tell } from './dom.js';
 import { started, markStarted, forgetStarted, stepsLine } from './setup.js';
 import { installState, openInstall, place } from './install.js';
 import * as cloud from './cloud.js';
+import { askWords } from './words.js';
 
 const MIN_PASSWORD = 8;
 
@@ -219,6 +220,7 @@ export async function meView() {
         try { await cloud.setName(answer.slice(0, 60)); } catch (error) { say(error.message); }
         meView();
       }),
+      user && setting('lines', cloud.wantsWords() === 'yes' ? 'Stop writing down what I say' : 'Write down what I say', async () => { if (await askWords()) meView(); }),
       user && setting('pencil', 'Change my password', () => { location.hash = '#/password'; }),
       setting('addSquare', 'Use it on another phone or tablet', () => tell('On another phone or tablet',
         h('p', {}, user

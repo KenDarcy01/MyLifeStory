@@ -2,9 +2,10 @@ import { h, icon, say, ask, askText, dialog, show } from './dom.js';
 import { startInstall, installReminder } from './install.js';
 import { QUESTIONS, questionsFor } from './questions.js';
 import { record, clock, micProblem } from './recorder.js';
-import { cloud, startCloud, knownAccount, firstName, arrivedFrom, onlineUrl } from './cloud.js';
+import { cloud, startCloud, knownAccount, firstName, arrivedFrom, onlineUrl, wantsWords } from './cloud.js';
 import { accountView, signInView, passwordView, arrivedView, meView, savedOnline, drawSavedOnline } from './account.js';
 import { started, markStarted, welcomeView, installView, beginView, chooseView } from './setup.js';
+import { askWords, startWords, tryAgain, wordsOffer } from './words.js';
 import * as store from './store.js';
 
 // The app has two levels: the book (a list of chapters), and a chapter. Everything said, written or added
@@ -309,6 +310,7 @@ async function bookView() {
   show({ title: 'My book', tab: 'book' },
     reminder,
     h('div', {}, h('h1', {}, name ? `${name}’s story` : 'My life story'), savedOnline(true)),
+    wordsOffer(media),
     latest ? hero('Carry on where you left off', latest.title, `You last added to it ${lastAdded(about.get(latest.id).latest)}`, `#/chapter/${latest.id}`, [icon('mic', 28), 'Carry on'])
       : chapters.length ? hero('A good place to start', chapters[0].title, 'Your first chapter', `#/chapter/${chapters[0].id}`, [icon('mic', 28), 'Start this chapter'])
         : loose.length ? hero('Your book has no chapters yet', 'Choose your chapters', 'Then you can put what you’ve said into them.', '#/choose', 'Choose my chapters')
@@ -434,6 +436,36 @@ async function chapterView(id) {
 
 /* One memory */
 
+const LONG = 400; // Letters. Longer words are folded away until the person asks for them.
+
+// What was said in a recording, under its row. addToWriting is called with the words.
+function drawWords(box, item, isWritten, addToWriting) {
+  const { status, text } = item.words ?? {};
+  const small = (label, onclick, props) => h('button', { class: 'button plain small', onclick, ...props }, label);
+  box.replaceChildren(...(() => {
+    if (status === 'done' && text) {
+      const long = text.length > LONG;
+      const words = h('p', { class: 'said' }, text);
+      const fold = long && small('Read it all', () => {
+        const open = words.textContent !== text;
+        words.textContent = open ? text : start;
+        fold.textContent = open ? 'Show less' : 'Read it all';
+        fold.setAttribute('aria-expanded', String(open));
+      }, { 'aria-expanded': 'false' });
+      const start = `${text.slice(0, text.lastIndexOf(' ', LONG) + 1 || LONG).trim()}…`;
+      if (long) words.textContent = start;
+      return [words, h('div', { class: 'choices' }, fold, !isWritten(text) && small('Add to my writing', () => addToWriting(text)))];
+    }
+    if (status === 'done') return [h('p', { class: 'sub' }, 'No words were heard in this recording.')];
+    // Someone who has said no can still read what was written down before.
+    if (cloud.user && wantsWords() !== 'yes') return [small('Write down what I said', askWords)];
+    if (status === 'failed') return [h('p', { class: 'sub' }, 'This one couldn’t be written down.'), small('Try again', () => tryAgain(item.id))];
+    if (!cloud.user || item.tooBig) return [];
+    return [h('p', { class: 'sub' }, 'The words will appear here when they’re ready.')];
+  })());
+  box.hidden = !box.childNodes.length;
+}
+
 function recordingRow(item, remove) {
   return h('li', { class: 'row' }, playDot([item], `the recording from ${dayName(item.createdAt)}`),
     h('span', { class: 'grow' }, h('span', { class: 'title' }, `${dayName(item.createdAt)}, ${timeOfDay(item.createdAt)}`),
@@ -502,6 +534,13 @@ async function memoryView(id, mode) {
   const recordings = h('ul', { class: 'list' });
   const picturesTitle = h('h2', { class: 'day' }, 'Photos and videos');
   const pictures = h('ul', { class: 'pictures' });
+  // The words arrive later than the recording, so they are drawn without disturbing what is playing.
+  const words = new Map();
+  const refreshWords = async () => {
+    for (const item of await store.mediaFor(id)) {
+      if (words.has(item.id)) drawWords(words.get(item.id), item, (said) => text.value.includes(said), addToWriting);
+    }
+  };
   const drawMedia = async () => {
     releases.forEach((release) => release());
     releases = [];
@@ -510,7 +549,12 @@ async function memoryView(id, mode) {
     const media = await store.mediaFor(id);
     const sounds = media.filter((item) => item.kind === 'audio');
     const others = media.filter((item) => item.kind !== 'audio');
-    recordings.replaceChildren(...sounds.map((item) => recordingRow(item, remove)));
+    words.clear();
+    recordings.replaceChildren(...sounds.flatMap((item) => {
+      words.set(item.id, h('li', { class: 'words' }));
+      return [recordingRow(item, remove), words.get(item.id)];
+    }));
+    await refreshWords();
     pictures.replaceChildren(...others.map((item) => pictureTile(item, remove)));
     recordingsTitle.hidden = !sounds.length;
     picturesTitle.hidden = !others.length;
@@ -550,11 +594,22 @@ async function memoryView(id, mode) {
     say(choice === 'none' ? 'It isn’t in a chapter now.' : `It’s in ${chapters.find((item) => item.id === choice).title} now.`);
   };
 
+  async function addToWriting(said) {
+    text.value = [text.value.trimEnd(), said].filter(Boolean).join('\n\n');
+    writing.hidden = false;
+    writing.scrollIntoView({ block: 'center' });
+    await saveText();
+    await refreshWords();
+    say('Added. You can change the words however you like.');
+  }
+
+  addEventListener('wordschange', refreshWords);
   const onHide = () => { if (document.hidden) saveText(); };
   document.addEventListener('visibilitychange', onHide);
   leaveView = async () => {
     await saveText();
     document.removeEventListener('visibilitychange', onHide);
+    removeEventListener('wordschange', refreshWords);
     // A memory opened with "Write" and left empty was a change of mind.
     const [view, now] = currentView();
     if (fresh.has(id) && !(['memory', 'story'].includes(view) && now === id)) {
@@ -826,6 +881,7 @@ async function start() {
   addEventListener('installchange', installChanged);
   addEventListener('installpromptready', installChanged);
   startInstall();
+  startWords();
   // Links from emails need us to know who is signed in first. Otherwise, show the app straight away.
   const starting = startCloud().catch(console.error);
   if (arrived) await starting;

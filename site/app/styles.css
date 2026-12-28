@@ -216,6 +216,11 @@ textarea { resize: vertical; line-height: 1.5; }
 .problem { color: var(--red); font-weight: 700; }
 .problem:empty { display: none; }
 
+/* What was said in a recording */
+.words { padding: 0 16px 8px; }
+.said { white-space: pre-line; overflow-wrap: anywhere; }
+.choices { display: flex; flex-wrap: wrap; gap: 0 22px; }
+
 /* Photos and videos in a memory */
 .pictures { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 16px; }
 .pictures:empty { display: none; }
